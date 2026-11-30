@@ -1,11 +1,24 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Edit3, Eye, GraduationCap, Printer, Save } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  Edit3,
+  Eye,
+  FileSpreadsheet,
+  GraduationCap,
+  Printer,
+  Save,
+  Upload,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
-import { showSuccess } from '../utils/swal';
+import { downloadExcelTemplate, exportToExcel, parseExcelFile } from '../utils/excel';
+import { showError, showSuccess } from '../utils/swal';
 
 export default function StudentsModule() {
   const {
@@ -16,14 +29,19 @@ export default function StudentsModule() {
     setStudents,
     programs,
     divisions,
+    subjects,
+    fees,
+    attendance,
+    examMarks,
     getStatusOptions,
     hasPermission,
   } = useApp();
 
   const canCreate = hasPermission('students', 'create');
   const canEdit = hasPermission('students', 'edit');
+  const fileInputRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState('LIST');
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'IMPORT'
   const [editingId, setEditingId] = useState(null);
   const [viewStudent, setViewStudent] = useState(null);
 
@@ -34,6 +52,9 @@ export default function StudentsModule() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [form, setForm] = useState({});
+
+  const [importFileName, setImportFileName] = useState('');
+  const [importPreview, setImportPreview] = useState([]);
 
   const programLabel = activeInstitution?.program_label || 'Class / Course';
   const divisionLabel = activeInstitution?.division_label || 'Section / Semester';
@@ -73,6 +94,7 @@ export default function StudentsModule() {
 
   const getProgramName = (id) => programs.find((p) => p.id === id)?.name || '-';
   const getDivisionName = (id) => divisions.find((d) => d.id === id)?.name || '-';
+  const getSubjectName = (id) => subjects.find((s) => s.id === id)?.name || id;
 
   const openNewAdmission = () => {
     const defaultProg = tenantPrograms[0]?.id || '';
@@ -113,7 +135,296 @@ export default function StudentsModule() {
     setViewMode('LIST');
   };
 
+  const handleExportExcel = () => {
+    if (filteredStudents.length === 0) {
+      showError('No Students', 'No matching student records to export.');
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    exportToExcel({
+      filename: `${activeInstitution?.code || activeTenantId}_Students_${today}.xlsx`,
+      sheetName: 'Students',
+      columns: [
+        { header: 'Admission No', key: 'admission_no' },
+        { header: 'Roll No', key: 'roll_no' },
+        { header: 'Full Name', key: 'full_name' },
+        { header: programLabel, get: (s) => getProgramName(s.program_id) },
+        { header: divisionLabel, get: (s) => getDivisionName(s.division_id) },
+        { header: 'Gender', key: 'gender' },
+        { header: 'DOB', key: 'dob' },
+        { header: 'Email', key: 'email' },
+        { header: 'Parent Name', key: 'parent_name' },
+        { header: 'Parent Phone', key: 'parent_phone' },
+        { header: 'Admission Status', key: 'admission_status' },
+        { header: 'Student Status', key: 'status_code' },
+      ],
+      rows: filteredStudents,
+    });
+    showSuccess('Excel Exported', `Downloaded ${filteredStudents.length} student records.`);
+  };
+
+  const handleDownloadTemplate = () => {
+    const sampleProg = tenantPrograms[0];
+    const sampleDiv = tenantDivisions.find((d) => d.program_id === sampleProg?.id) || tenantDivisions[0];
+    const prefix = activeInstitution?.code?.split('-')[0] || 'STU';
+    downloadExcelTemplate({
+      filename: `${prefix}_Students_Import_Template.xlsx`,
+      sheetName: 'Students_Template',
+      columns: [
+        { header: 'admission_no', key: 'admission_no' },
+        { header: 'roll_no', key: 'roll_no' },
+        { header: 'full_name', key: 'full_name' },
+        { header: 'class_name', key: 'class_name' },
+        { header: 'section_name', key: 'section_name' },
+        { header: 'gender', key: 'gender' },
+        { header: 'dob', key: 'dob' },
+        { header: 'email', key: 'email' },
+        { header: 'parent_name', key: 'parent_name' },
+        { header: 'parent_phone', key: 'parent_phone' },
+        { header: 'admission_status', key: 'admission_status' },
+        { header: 'status_code', key: 'status_code' },
+      ],
+      sampleRows: [
+        {
+          admission_no: `${prefix}-2026-901`,
+          roll_no: '45',
+          full_name: 'Riya Deshpande',
+          class_name: sampleProg?.name || 'Class 10',
+          section_name: sampleDiv?.name || 'Section A',
+          gender: 'Female',
+          dob: '2011-05-14',
+          email: 'riya.d@school.edu',
+          parent_name: 'Suresh Deshpande',
+          parent_phone: '+91 98220 44551',
+          admission_status: admissionStatuses[0]?.value || 'CONFIRMED',
+          status_code: studentStatuses[0]?.value || 'ACTIVE',
+        },
+        {
+          admission_no: `${prefix}-2026-902`,
+          roll_no: '46',
+          full_name: 'Kabir Malhotra',
+          class_name: sampleProg?.name || 'Class 10',
+          section_name: sampleDiv?.name || 'Section A',
+          gender: 'Male',
+          dob: '2011-08-22',
+          email: 'kabir.m@school.edu',
+          parent_name: 'Vikas Malhotra',
+          parent_phone: '+91 98220 44552',
+          admission_status: admissionStatuses[0]?.value || 'CONFIRMED',
+          status_code: studentStatuses[0]?.value || 'ACTIVE',
+        },
+      ],
+    });
+    showSuccess('Template Downloaded', 'Fill rows and upload the Excel file back to import.');
+  };
+
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    try {
+      const { rows } = await parseExcelFile(file);
+      if (rows.length === 0) {
+        showError('Empty File', 'No data rows found in the uploaded spreadsheet.');
+        return;
+      }
+      const existingAdmSet = new Set(
+        students
+          .filter((s) => s.tenant_id === activeTenantId)
+          .map((s) => s.admission_no.trim().toLowerCase())
+      );
+      const seenBatch = new Set();
+
+      const parsed = rows.map((r) => {
+        const admNo = r.admission_no || r.adm_no || '';
+        const rollNo = r.roll_no || r.roll || '';
+        const fullName = r.full_name || r.student_name || r.name || '';
+        const classKey = (r.class_name || r.class || r.course || r.program || '').toLowerCase();
+        const sectionKey = (r.section_name || r.section || r.semester || r.division || '').toLowerCase();
+        const parentName = r.parent_name || r.guardian_name || r.parent || '';
+        const parentPhone = r.parent_phone || r.phone || r.mobile || r.whatsapp || '';
+
+        const matchedProg =
+          tenantPrograms.find(
+            (p) => p.name.toLowerCase() === classKey || p.code.toLowerCase() === classKey
+          ) || tenantPrograms[0];
+        const progDivisions = tenantDivisions.filter((d) => d.program_id === matchedProg?.id);
+        const matchedDiv =
+          progDivisions.find((d) => d.name.toLowerCase() === sectionKey) || progDivisions[0];
+
+        const errors = [];
+        if (!admNo) errors.push('Missing Admission No');
+        if (!fullName) errors.push('Missing Student Name');
+        if (!matchedProg) errors.push(`Unknown ${programLabel}`);
+        if (admNo && existingAdmSet.has(admNo.toLowerCase())) errors.push('Already exists');
+        if (admNo && seenBatch.has(admNo.toLowerCase())) errors.push('Duplicate in file');
+        if (admNo) seenBatch.add(admNo.toLowerCase());
+
+        return {
+          rowNum: r.__rowNum,
+          valid: errors.length === 0,
+          errors,
+          record: {
+            id: `STU-${Date.now()}-${r.__rowNum}`,
+            tenant_id: activeTenantId,
+            admission_no: admNo,
+            roll_no: rollNo || String(r.__rowNum),
+            full_name: fullName,
+            program_id: matchedProg?.id || '',
+            division_id: matchedDiv?.id || '',
+            gender: r.gender || 'Male',
+            dob: r.dob || '2011-01-01',
+            email: r.email || '',
+            parent_name: parentName || 'Parent / Guardian',
+            parent_phone: parentPhone || '-',
+            admission_status: (r.admission_status || admissionStatuses[0]?.value || 'CONFIRMED').toUpperCase(),
+            status_code: (r.status_code || studentStatuses[0]?.value || 'ACTIVE').toUpperCase(),
+          },
+        };
+      });
+
+      setImportFileName(file.name);
+      setImportPreview(parsed);
+    } catch (err) {
+      showError('Parse Error', err.message || 'Unable to parse spreadsheet.');
+    }
+  };
+
+  const confirmImportStudents = () => {
+    const validRecords = importPreview.filter((item) => item.valid).map((item) => item.record);
+    if (validRecords.length === 0) {
+      showError('Nothing to Import', 'Fix row errors or upload a valid Excel file.');
+      return;
+    }
+    setStudents((prev) => [...validRecords, ...prev]);
+    showSuccess('Students Imported', `Successfully imported ${validRecords.length} students into directory.`);
+    setImportFileName('');
+    setImportPreview([]);
+    setViewMode('LIST');
+  };
+
+  if (viewMode === 'IMPORT') {
+    const validCount = importPreview.filter((r) => r.valid).length;
+    const errorCount = importPreview.length - validCount;
+
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Students
+            </button>
+            <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FileSpreadsheet size={18} color="#0284c7" />
+              Import Students via Excel / CSV
+            </h2>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="erp-btn-secondary" onClick={handleDownloadTemplate}>
+              <Download size={15} /> Download Sample Excel
+            </button>
+            <button
+              type="button"
+              className="erp-btn-primary"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload size={15} /> Select Excel / CSV File
+            </button>
+          </div>
+        </div>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          style={{ display: 'none' }}
+          onChange={handleImportFile}
+        />
+
+        <div className="excel-dropzone-box" onClick={() => fileInputRef.current?.click()}>
+          <FileSpreadsheet size={34} color="#0284c7" />
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#0f172a', marginTop: 8 }}>
+            {importFileName ? `Loaded: ${importFileName}` : 'Click to Upload .xlsx, .xls, or .csv Student Sheet'}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+            Columns supported: admission_no, roll_no, full_name, class_name, section_name, gender, dob, email, parent_name, parent_phone
+          </div>
+        </div>
+
+        {importPreview.length > 0 && (
+          <div style={{ marginTop: 18 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <span className="erp-badge badge-blue">Total Rows: {importPreview.length}</span>
+                <span className="erp-badge badge-green">Ready to Import: {validCount}</span>
+                {errorCount > 0 && <span className="erp-badge badge-red">Skipped / Errors: {errorCount}</span>}
+              </div>
+              <button
+                type="button"
+                className="erp-btn-primary"
+                disabled={validCount === 0}
+                onClick={confirmImportStudents}
+              >
+                <CheckCircle2 size={15} /> Import {validCount} Valid Students
+              </button>
+            </div>
+
+            <div className="erp-table-responsive">
+              <table className="erp-table">
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>Status</th>
+                    <th>Admission No</th>
+                    <th>Roll No</th>
+                    <th>Student Name</th>
+                    <th>{programLabel}</th>
+                    <th>{divisionLabel}</th>
+                    <th>Parent &amp; Phone</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {importPreview.map((item) => (
+                    <tr key={item.rowNum}>
+                      <td>#{item.rowNum}</td>
+                      <td>
+                        {item.valid ? (
+                          <span className="erp-badge badge-green">
+                            <CheckCircle2 size={12} /> Ready
+                          </span>
+                        ) : (
+                          <span className="erp-badge badge-red">
+                            <AlertCircle size={12} /> {item.errors.join(', ')}
+                          </span>
+                        )}
+                      </td>
+                      <td><code>{item.record.admission_no || '-'}</code></td>
+                      <td>{item.record.roll_no}</td>
+                      <td><strong>{item.record.full_name || '-'}</strong></td>
+                      <td>{getProgramName(item.record.program_id)}</td>
+                      <td>{getDivisionName(item.record.division_id)}</td>
+                      <td>{item.record.parent_name} ({item.record.parent_phone})</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (viewMode === 'VIEW' && viewStudent) {
+    const stuAtt = attendance.filter((a) => a.student_id === viewStudent.id);
+    const presentCount = stuAtt.filter((a) => a.status_code === 'PRESENT').length;
+    const attPct = stuAtt.length > 0 ? Math.round((presentCount / stuAtt.length) * 100) : 100;
+    const stuFees = fees.filter((f) => f.student_id === viewStudent.id);
+    const feeTotal = stuFees.reduce((sum, f) => sum + Number(f.amount || 0), 0);
+    const feePaid = stuFees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
+    const feePending = Math.max(0, feeTotal - feePaid);
+    const stuMarks = examMarks.filter((m) => m.student_id === viewStudent.id);
+
     return (
       <div>
         <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -121,11 +432,18 @@ export default function StudentsModule() {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Students
             </button>
-            <h2 className="erp-card-title">Student Profile &amp; ID Card — {viewStudent.full_name}</h2>
+            <h2 className="erp-card-title">Student Details &amp; ID Card — {viewStudent.full_name}</h2>
           </div>
-          <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
-            <Printer size={15} /> Print Student ID Card
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canEdit && (
+              <button type="button" className="erp-btn-secondary" onClick={() => openEdit(viewStudent)}>
+                <Edit3 size={14} /> Edit Student
+              </button>
+            )}
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print ID Card &amp; Summary
+            </button>
+          </div>
         </div>
 
         <div className="receipt-sheet">
@@ -133,7 +451,7 @@ export default function StudentsModule() {
             <div>
               <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{activeInstitution?.name}</h2>
               <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                {activeInstitution?.city}, {activeInstitution?.state} • STUDENT IDENTITY &amp; PROFILE
+                {activeInstitution?.city}, {activeInstitution?.state} • STUDENT IDENTITY &amp; ACADEMIC PROFILE
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -151,9 +469,61 @@ export default function StudentsModule() {
             <div><strong>Gender:</strong> {viewStudent.gender}</div>
             <div><strong>Parent / Guardian:</strong> {viewStudent.parent_name}</div>
             <div><strong>Parent WhatsApp:</strong> {viewStudent.parent_phone}</div>
-            <div><strong>Email:</strong> {viewStudent.email}</div>
+            <div><strong>Email:</strong> {viewStudent.email || '-'}</div>
             <div><strong>Admission Status:</strong> <StatusBadge moduleKey="ADMISSION" statusCode={viewStudent.admission_status} /></div>
           </div>
+
+          <div className="modern-kpi-grid" style={{ marginBottom: 18 }}>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Attendance Rate</div>
+              <div className="kpi-value-text">{attPct}%</div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>{presentCount} / {stuAtt.length} days present</div>
+            </div>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Total Fees Billed</div>
+              <div className="kpi-value-text">₹{feeTotal.toLocaleString('en-IN')}</div>
+              <div style={{ fontSize: 11.5, color: '#059669' }}>Paid: ₹{feePaid.toLocaleString('en-IN')}</div>
+            </div>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Pending Balance</div>
+              <div className="kpi-value-text" style={{ color: feePending > 0 ? '#ef4444' : '#059669' }}>
+                ₹{feePending.toLocaleString('en-IN')}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>{stuFees.length} fee invoice(s)</div>
+            </div>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Evaluated Exams</div>
+              <div className="kpi-value-text">{stuMarks.length}</div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>Recorded subject marks</div>
+            </div>
+          </div>
+
+          {stuMarks.length > 0 && (
+            <div className="erp-table-responsive">
+              <table className="erp-table">
+                <thead>
+                  <tr>
+                    <th>Exam</th>
+                    <th>Subject</th>
+                    <th>Score</th>
+                    <th>Grade</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stuMarks.map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.exam_name}</td>
+                      <td>{getSubjectName(m.subject_id)}</td>
+                      <td><strong>{m.marks_obtained} / {m.max_marks}</strong></td>
+                      <td><span className="erp-badge badge-blue">{m.grade}</span></td>
+                      <td><StatusBadge moduleKey="EXAM" statusCode={m.status_code} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -215,6 +585,24 @@ export default function StudentsModule() {
           <GraduationCap size={18} color="#0284c7" />
           Student Admissions &amp; Directory
         </h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="erp-btn-secondary" onClick={handleExportExcel}>
+            <Download size={15} /> Export Excel
+          </button>
+          {canCreate && (
+            <button
+              type="button"
+              className="erp-btn-secondary"
+              onClick={() => {
+                setImportFileName('');
+                setImportPreview([]);
+                setViewMode('IMPORT');
+              }}
+            >
+              <Upload size={15} /> Import Excel
+            </button>
+          )}
+        </div>
       </div>
 
       <DataToolbar
@@ -288,7 +676,7 @@ export default function StudentsModule() {
                       <button
                         type="button"
                         className="erp-btn-icon btn-view"
-                        title="View Profile & ID Card"
+                        title="View Student Details & ID Card"
                         onClick={() => {
                           setViewStudent(stu);
                           setViewMode('VIEW');
