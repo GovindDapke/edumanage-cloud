@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CreditCard, Eye, IndianRupee, Printer, Receipt, Save } from 'lucide-react';
+import { ArrowLeft, CreditCard, Download, Eye, IndianRupee, Layers, Printer, Receipt, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { showError, showSuccess } from '../utils/swal';
 
 const PAYMENT_MODES = [
@@ -31,12 +32,21 @@ export default function FeesModule({ selectedChildId }) {
     hasPermission,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'receipts'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'PAY' | 'RECEIPT'
+  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'dues' | 'receipts'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'BULK' | 'PAY' | 'RECEIPT'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [bulkForm, setBulkForm] = useState({
+    program_id: '',
+    division_id: '',
+    fee_head: 'Term 2 Tuition Fee',
+    amount: 15000,
+    due_date: '2026-12-20',
+    skip_existing: true,
+  });
 
   const [form, setForm] = useState({
     student_id: '',
@@ -61,6 +71,8 @@ export default function FeesModule({ selectedChildId }) {
   const canManage = hasPermission('fees', 'create');
   const feeStatuses = getStatusOptions(activeTenantId, 'FEE', true);
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
+  const tenantPrograms = programs.filter((p) => p.tenant_id === activeTenantId && p.is_active);
+  const tenantDivisions = divisions.filter((d) => d.tenant_id === activeTenantId && d.is_active);
 
   const filteredInvoices = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -72,12 +84,26 @@ export default function FeesModule({ selectedChildId }) {
         return true;
       })
       .filter((f) => {
+        if (subTab === 'dues' && Number(f.amount || 0) <= Number(f.paid_amount || 0)) return false;
         const stuName = tenantStudents.find((s) => s.id === f.student_id)?.full_name || '';
         const matchQ = !q || f.invoice_no.toLowerCase().includes(q) || f.fee_head.toLowerCase().includes(q) || stuName.toLowerCase().includes(q);
         const matchStatus = !statusFilter || f.status_code === statusFilter;
         return matchQ && matchStatus;
       });
-  }, [fees, activeTenantId, currentUser, selectedChildId, tenantStudents, search, statusFilter]);
+  }, [fees, activeTenantId, currentUser, selectedChildId, tenantStudents, subTab, search, statusFilter]);
+
+  const dueCount = useMemo(
+    () =>
+      fees
+        .filter((f) => f.tenant_id === activeTenantId)
+        .filter((f) => {
+          if (currentUser?.role === 'STUDENT') return f.student_id === currentUser.student_id;
+          if (currentUser?.role === 'PARENT') return f.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
+          return true;
+        })
+        .filter((f) => Number(f.amount || 0) > Number(f.paid_amount || 0)).length,
+    [fees, activeTenantId, currentUser, selectedChildId]
+  );
 
   const filteredReceipts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -100,8 +126,103 @@ export default function FeesModule({ selectedChildId }) {
       });
   }, [feeReceipts, activeTenantId, currentUser, selectedChildId, tenantStudents, search]);
 
-  const activeList = subTab === 'invoices' ? filteredInvoices : filteredReceipts;
+  const activeList = subTab === 'receipts' ? filteredReceipts : filteredInvoices;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const openBulkGenerate = () => {
+    setBulkForm({
+      program_id: tenantPrograms[0]?.id || '',
+      division_id: '',
+      fee_head: 'Term 3 Tuition Fee',
+      amount: 16500,
+      due_date: '2027-01-15',
+      skip_existing: true,
+    });
+    setViewMode('BULK');
+  };
+
+  const handleBulkGenerate = (e) => {
+    e.preventDefault();
+    const targetStudents = tenantStudents.filter(
+      (s) =>
+        (!bulkForm.program_id || s.program_id === bulkForm.program_id) &&
+        (!bulkForm.division_id || s.division_id === bulkForm.division_id)
+    );
+    const cleanedHead = bulkForm.fee_head.trim();
+    const pendingStatus = feeStatuses.find((s) => s.value === 'PENDING')?.value || feeStatuses[0]?.value || 'PENDING';
+    const baseStamp = Date.now();
+    const newInvoices = [];
+
+    targetStudents.forEach((stu, idx) => {
+      if (bulkForm.skip_existing) {
+        const exists = fees.some(
+          (f) =>
+            f.tenant_id === activeTenantId &&
+            f.student_id === stu.id &&
+            f.fee_head.toLowerCase() === cleanedHead.toLowerCase()
+        );
+        if (exists) return;
+      }
+      newInvoices.push({
+        id: `FEE-${baseStamp}-${idx}`,
+        tenant_id: activeTenantId,
+        invoice_no: `INV-${String(baseStamp + idx).slice(-5)}`,
+        student_id: stu.id,
+        fee_head: cleanedHead,
+        due_date: bulkForm.due_date,
+        amount: Number(bulkForm.amount),
+        paid_amount: 0,
+        status_code: pendingStatus,
+        payment_mode: '-',
+      });
+    });
+
+    if (newInvoices.length === 0) {
+      showError('No Invoices Generated', 'All students in this selection already have this fee head billed.');
+      return;
+    }
+
+    setFees((prev) => [...newInvoices, ...prev]);
+    showSuccess('Bulk Invoices Generated', `Created ${newInvoices.length} invoice(s) for ${cleanedHead}.`);
+    setViewMode('LIST');
+  };
+
+  const handleExportFees = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (subTab === 'receipts') {
+      exportToExcel({
+        filename: `${activeInstitution?.code || activeTenantId}_Receipts_${today}.xlsx`,
+        sheetName: 'Receipts',
+        columns: [
+          { header: 'Receipt No', key: 'receipt_no' },
+          { header: 'Date', key: 'payment_date' },
+          { header: 'Invoice No', key: 'invoice_no' },
+          { header: 'Student', get: (r) => tenantStudents.find((s) => s.id === r.student_id)?.full_name || r.student_id },
+          { header: 'Fee Head', key: 'fee_head' },
+          { header: 'Mode', key: 'payment_mode' },
+          { header: 'Paid Amount', key: 'paid_amount' },
+        ],
+        rows: filteredReceipts,
+      });
+    } else {
+      exportToExcel({
+        filename: `${activeInstitution?.code || activeTenantId}_Fee_Invoices_${today}.xlsx`,
+        sheetName: 'Invoices',
+        columns: [
+          { header: 'Invoice No', key: 'invoice_no' },
+          { header: 'Student', get: (f) => tenantStudents.find((s) => s.id === f.student_id)?.full_name || f.student_id },
+          { header: 'Fee Head', key: 'fee_head' },
+          { header: 'Due Date', key: 'due_date' },
+          { header: 'Total Amount', key: 'amount' },
+          { header: 'Paid Amount', key: 'paid_amount' },
+          { header: 'Balance', get: (f) => Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)) },
+          { header: 'Status', key: 'status_code' },
+        ],
+        rows: filteredInvoices,
+      });
+    }
+    showSuccess('Excel Exported');
+  };
 
   const openCreateInvoice = () => {
     setForm({
@@ -201,6 +322,68 @@ export default function FeesModule({ selectedChildId }) {
       showError('No Receipt Found', 'No payment receipt has been recorded for this invoice yet.');
     }
   };
+
+  // FULL-PAGE BULK CLASS FEE GENERATION
+  if (viewMode === 'BULK') {
+    const bulkTargets = tenantStudents.filter(
+      (s) =>
+        (!bulkForm.program_id || s.program_id === bulkForm.program_id) &&
+        (!bulkForm.division_id || s.division_id === bulkForm.division_id)
+    );
+    const availableDivs = tenantDivisions.filter((d) => !bulkForm.program_id || d.program_id === bulkForm.program_id);
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Fees
+            </button>
+            <h2 className="erp-card-title">Bulk Generate Fee Invoices by Class / Section</h2>
+          </div>
+          <button type="submit" form="bulk-fee-form" className="erp-btn-primary">
+            <Layers size={15} /> Generate for {bulkTargets.length} Student(s)
+          </button>
+        </div>
+
+        <form id="bulk-fee-form" onSubmit={handleBulkGenerate} className="erp-form-grid">
+          <div className="erp-form-group">
+            <label className="erp-form-label">{activeInstitution?.program_label || 'Class / Course'}</label>
+            <SearchableSelect
+              options={[{ value: '', label: `All ${activeInstitution?.program_label || 'Classes'}` }, ...tenantPrograms.map((p) => ({ value: p.id, label: p.name }))]}
+              value={bulkForm.program_id}
+              onChange={(val) => setBulkForm({ ...bulkForm, program_id: val, division_id: '' })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">{activeInstitution?.division_label || 'Section / Semester'}</label>
+            <SearchableSelect
+              options={[{ value: '', label: `All ${activeInstitution?.division_label || 'Sections'}` }, ...availableDivs.map((d) => ({ value: d.id, label: d.name }))]}
+              value={bulkForm.division_id}
+              onChange={(val) => setBulkForm({ ...bulkForm, division_id: val })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Fee Head / Template Name *</label>
+            <input className="erp-form-input" required value={bulkForm.fee_head} onChange={(e) => setBulkForm({ ...bulkForm, fee_head: e.target.value })} />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Amount per Student (₹) *</label>
+            <input type="number" min={1} className="erp-form-input" required value={bulkForm.amount} onChange={(e) => setBulkForm({ ...bulkForm, amount: Number(e.target.value) })} />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Due Date *</label>
+            <input type="date" className="erp-form-input" required value={bulkForm.due_date} onChange={(e) => setBulkForm({ ...bulkForm, due_date: e.target.value })} />
+          </div>
+          <div className="erp-form-group" style={{ justifyContent: 'center' }}>
+            <label className="erp-switch" style={{ marginTop: 18 }}>
+              <input type="checkbox" checked={bulkForm.skip_existing} onChange={(e) => setBulkForm({ ...bulkForm, skip_existing: e.target.checked })} />
+              <span style={{ fontSize: 13, fontWeight: 600 }}>Skip students already billed for this Fee Head</span>
+            </label>
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   // FULL-PAGE CREATE INVOICE
   if (viewMode === 'CREATE') {
@@ -405,6 +588,16 @@ export default function FeesModule({ selectedChildId }) {
           <CreditCard size={18} color="#0284c7" />
           Fees Management, Payments &amp; Receipts
         </h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="erp-btn-secondary" onClick={handleExportFees}>
+            <Download size={15} /> Export Excel
+          </button>
+          {canManage && (
+            <button type="button" className="erp-btn-secondary" onClick={openBulkGenerate}>
+              <Layers size={15} /> Bulk Class Fee
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="erp-tabs">
@@ -413,7 +606,14 @@ export default function FeesModule({ selectedChildId }) {
           className={`erp-tab-btn ${subTab === 'invoices' ? 'active' : ''}`}
           onClick={() => { setSubTab('invoices'); setPage(1); setSearch(''); }}
         >
-          Fee Invoices ({filteredInvoices.length})
+          All Invoices ({filteredInvoices.length})
+        </button>
+        <button
+          type="button"
+          className={`erp-tab-btn ${subTab === 'dues' ? 'active' : ''}`}
+          onClick={() => { setSubTab('dues'); setPage(1); setSearch(''); }}
+        >
+          Pending Dues / Defaulters ({dueCount})
         </button>
         <button
           type="button"
@@ -427,18 +627,18 @@ export default function FeesModule({ selectedChildId }) {
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={subTab === 'invoices' ? 'Search invoice no, student, fee head...' : 'Search receipt no, invoice no, student...'}
-        statusOptions={subTab === 'invoices' ? feeStatuses : []}
+        searchPlaceholder={subTab !== 'receipts' ? 'Search invoice no, student, fee head...' : 'Search receipt no, invoice no, student...'}
+        statusOptions={subTab !== 'receipts' ? feeStatuses : []}
         statusValue={statusFilter}
-        onStatusChange={subTab === 'invoices' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
-        actionLabel={canManage && subTab === 'invoices' ? 'Create Fee Invoice' : ''}
-        onAction={canManage && subTab === 'invoices' ? openCreateInvoice : null}
+        onStatusChange={subTab !== 'receipts' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
+        actionLabel={canManage && subTab !== 'receipts' ? 'Create Fee Invoice' : ''}
+        onAction={canManage && subTab !== 'receipts' ? openCreateInvoice : null}
       />
 
       <div className="erp-table-responsive">
         <table className="erp-table">
           <thead>
-            {subTab === 'invoices' ? (
+            {subTab !== 'receipts' ? (
               <tr>
                 <th>Invoice No</th>
                 <th>Student</th>
@@ -466,7 +666,7 @@ export default function FeesModule({ selectedChildId }) {
           <tbody>
             {paginatedRows.length === 0 ? (
               <tr><td colSpan={9} className="erp-empty-cell">No records found.</td></tr>
-            ) : subTab === 'invoices' ? (
+            ) : subTab !== 'receipts' ? (
               paginatedRows.map((inv) => {
                 const stu = tenantStudents.find((s) => s.id === inv.student_id);
                 const balance = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));

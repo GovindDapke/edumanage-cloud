@@ -6,10 +6,12 @@ import {
   Download,
   Edit3,
   Eye,
+  FileCheck,
   FileSpreadsheet,
   GraduationCap,
   Printer,
   Save,
+  TrendingUp,
   Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -41,9 +43,11 @@ export default function StudentsModule() {
   const canEdit = hasPermission('students', 'edit');
   const fileInputRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'IMPORT'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE'
   const [editingId, setEditingId] = useState(null);
   const [viewStudent, setViewStudent] = useState(null);
+  const [promoteConfig, setPromoteConfig] = useState({ from_program_id: '', to_program_id: '', to_division_id: '' });
+  const [selectedPromoteIds, setSelectedPromoteIds] = useState([]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -303,6 +307,208 @@ export default function StudentsModule() {
     setViewMode('LIST');
   };
 
+  const openPromoteScreen = () => {
+    const fromProg = tenantPrograms[0]?.id || '';
+    const toProg = tenantPrograms[1]?.id || tenantPrograms[0]?.id || '';
+    const toDiv = tenantDivisions.find((d) => d.program_id === toProg)?.id || '';
+    setPromoteConfig({ from_program_id: fromProg, to_program_id: toProg, to_division_id: toDiv });
+    const eligibleIds = students
+      .filter((s) => s.tenant_id === activeTenantId && (!fromProg || s.program_id === fromProg))
+      .map((s) => s.id);
+    setSelectedPromoteIds(eligibleIds);
+    setViewMode('PROMOTE');
+  };
+
+  const handleConfirmPromote = (e) => {
+    e.preventDefault();
+    if (selectedPromoteIds.length === 0) {
+      showError('No Students Selected', 'Select at least one student to promote.');
+      return;
+    }
+    if (!promoteConfig.to_program_id) {
+      showError('Target Required', `Please choose target ${programLabel}.`);
+      return;
+    }
+    const idSet = new Set(selectedPromoteIds);
+    setStudents((prev) =>
+      prev.map((s) =>
+        idSet.has(s.id)
+          ? {
+              ...s,
+              program_id: promoteConfig.to_program_id,
+              division_id: promoteConfig.to_division_id || s.division_id,
+            }
+          : s
+      )
+    );
+    showSuccess(
+      'Students Promoted',
+      `Promoted ${selectedPromoteIds.length} student(s) to ${getProgramName(promoteConfig.to_program_id)}.`
+    );
+    setViewMode('LIST');
+  };
+
+  if (viewMode === 'PROMOTE') {
+    const sourceStudents = students.filter(
+      (s) => s.tenant_id === activeTenantId && (!promoteConfig.from_program_id || s.program_id === promoteConfig.from_program_id)
+    );
+    const targetDivisions = tenantDivisions.filter((d) => d.program_id === promoteConfig.to_program_id);
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Students
+            </button>
+            <h2 className="erp-card-title">Bulk {programLabel} Promotion</h2>
+          </div>
+          <button type="submit" form="promote-form" className="erp-btn-primary">
+            <TrendingUp size={15} /> Promote ({selectedPromoteIds.length}) Students
+          </button>
+        </div>
+
+        <form id="promote-form" onSubmit={handleConfirmPromote}>
+          <div className="erp-form-grid" style={{ marginBottom: 16 }}>
+            <div className="erp-form-group">
+              <label className="erp-form-label">From {programLabel}</label>
+              <SearchableSelect
+                options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))}
+                value={promoteConfig.from_program_id}
+                onChange={(val) => {
+                  setPromoteConfig((p) => ({ ...p, from_program_id: val }));
+                  setSelectedPromoteIds(
+                    students.filter((s) => s.tenant_id === activeTenantId && s.program_id === val).map((s) => s.id)
+                  );
+                }}
+              />
+            </div>
+            <div className="erp-form-group">
+              <label className="erp-form-label">Promote To {programLabel} *</label>
+              <SearchableSelect
+                options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))}
+                value={promoteConfig.to_program_id}
+                onChange={(val) => {
+                  const firstDiv = tenantDivisions.find((d) => d.program_id === val)?.id || '';
+                  setPromoteConfig((p) => ({ ...p, to_program_id: val, to_division_id: firstDiv }));
+                }}
+              />
+            </div>
+            <div className="erp-form-group">
+              <label className="erp-form-label">Assign {divisionLabel}</label>
+              <SearchableSelect
+                options={targetDivisions.map((d) => ({ value: d.id, label: d.name }))}
+                value={promoteConfig.to_division_id}
+                onChange={(val) => setPromoteConfig((p) => ({ ...p, to_division_id: val }))}
+              />
+            </div>
+          </div>
+
+          <div className="erp-table-responsive">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 42 }}>
+                    <input
+                      type="checkbox"
+                      checked={sourceStudents.length > 0 && selectedPromoteIds.length === sourceStudents.length}
+                      onChange={(e) =>
+                        setSelectedPromoteIds(e.target.checked ? sourceStudents.map((s) => s.id) : [])
+                      }
+                    />
+                  </th>
+                  <th>Admission No</th>
+                  <th>Roll No</th>
+                  <th>Student Name</th>
+                  <th>Current {programLabel}</th>
+                  <th>Current {divisionLabel}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sourceStudents.length === 0 ? (
+                  <tr><td colSpan={6} className="erp-empty-cell">No students found in selected {programLabel}.</td></tr>
+                ) : (
+                  sourceStudents.map((stu) => {
+                    const checked = selectedPromoteIds.includes(stu.id);
+                    return (
+                      <tr key={stu.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedPromoteIds((prev) =>
+                                checked ? prev.filter((id) => id !== stu.id) : [...prev, stu.id]
+                              )
+                            }
+                          />
+                        </td>
+                        <td><code>{stu.admission_no}</code></td>
+                        <td>{stu.roll_no}</td>
+                        <td><strong>{stu.full_name}</strong></td>
+                        <td>{getProgramName(stu.program_id)}</td>
+                        <td>{getDivisionName(stu.division_id)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'BONAFIDE' && viewStudent) {
+    const today = new Date().toISOString().slice(0, 10);
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('VIEW')}>
+            <ArrowLeft size={14} /> Back to Student Details
+          </button>
+          <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+            <Printer size={15} /> Print Bonafide Certificate
+          </button>
+        </div>
+
+        <div className="receipt-sheet">
+          <div className="receipt-header">
+            <div>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>{activeInstitution?.name}</h2>
+              <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                {activeInstitution?.city}, {activeInstitution?.state} • {activeInstitution?.phone} • {activeInstitution?.email}
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', fontSize: 12.5 }}>
+              <div><strong>Ref:</strong> CERT/{viewStudent.admission_no}</div>
+              <div><strong>Date:</strong> {today}</div>
+            </div>
+          </div>
+
+          <h3 style={{ textAlign: 'center', margin: '18px 0', fontSize: 18, fontWeight: 800, textDecoration: 'underline', color: '#0f172a' }}>
+            BONAFIDE &amp; CHARACTER CERTIFICATE
+          </h3>
+
+          <p style={{ fontSize: 14.5, lineHeight: 1.85, color: '#1e293b', margin: '18px 0' }}>
+            This is to certify that <strong>{viewStudent.full_name}</strong> (Admission No: <strong>{viewStudent.admission_no}</strong>, Roll No: <strong>{viewStudent.roll_no}</strong>), Son / Daughter of <strong>{viewStudent.parent_name}</strong>, is a bonafide regular student of <strong>{activeInstitution?.name}</strong> studying in <strong>{getProgramName(viewStudent.program_id)} ({getDivisionName(viewStudent.division_id)})</strong> for the current academic session.
+          </p>
+          <p style={{ fontSize: 14.5, lineHeight: 1.85, color: '#1e293b', margin: '12px 0' }}>
+            According to our school/college admission register, their Date of Birth is <strong>{viewStudent.dob}</strong> and their conduct and character during the period of study have been found good.
+          </p>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 48, paddingTop: 16, borderTop: '1px dashed #cbd5e1', fontSize: 13 }}>
+            <div>Office Seal &amp; Clerk</div>
+            <div style={{ textAlign: 'right' }}>
+              <strong>Principal / Registrar</strong>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>{activeInstitution?.name}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (viewMode === 'IMPORT') {
     const validCount = importPreview.filter((r) => r.valid).length;
     const errorCount = importPreview.length - validCount;
@@ -434,7 +640,10 @@ export default function StudentsModule() {
             </button>
             <h2 className="erp-card-title">Student Details &amp; ID Card — {viewStudent.full_name}</h2>
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="erp-btn-secondary" onClick={() => setViewMode('BONAFIDE')}>
+              <FileCheck size={14} /> Bonafide Certificate
+            </button>
             {canEdit && (
               <button type="button" className="erp-btn-secondary" onClick={() => openEdit(viewStudent)}>
                 <Edit3 size={14} /> Edit Student
@@ -589,6 +798,11 @@ export default function StudentsModule() {
           <button type="button" className="erp-btn-secondary" onClick={handleExportExcel}>
             <Download size={15} /> Export Excel
           </button>
+          {canEdit && (
+            <button type="button" className="erp-btn-secondary" onClick={openPromoteScreen}>
+              <TrendingUp size={15} /> Bulk Promote
+            </button>
+          )}
           {canCreate && (
             <button
               type="button"

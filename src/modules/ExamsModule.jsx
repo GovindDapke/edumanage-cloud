@@ -1,11 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Award, Eye, Plus, Printer, Save } from 'lucide-react';
+import { ArrowLeft, Award, Download, Eye, Layers, Printer, Save, Ticket } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
-import { showSuccess } from '../utils/swal';
+import { exportToExcel } from '../utils/excel';
+import { showError, showSuccess } from '../utils/swal';
+
+function computeAutoGrade(marks, maxMarks) {
+  const pct = maxMarks > 0 ? (Number(marks) / Number(maxMarks)) * 100 : 0;
+  if (pct >= 90) return 'A+';
+  if (pct >= 80) return 'A';
+  if (pct >= 70) return 'B+';
+  if (pct >= 60) return 'B';
+  if (pct >= 50) return 'C';
+  if (pct >= 35) return 'D';
+  return 'F';
+}
 
 export default function ExamsModule({ selectedChildId }) {
   const {
@@ -25,7 +37,7 @@ export default function ExamsModule({ selectedChildId }) {
   } = useApp();
 
   const [subTab, setSubTab] = useState('schedules'); // 'schedules' | 'marks'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'REPORT'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'REPORT' | 'HALL_TICKET'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -34,6 +46,15 @@ export default function ExamsModule({ selectedChildId }) {
   const [markForm, setMarkForm] = useState({});
   const [schedForm, setSchedForm] = useState({});
   const [reportStudent, setReportStudent] = useState(null);
+  const [ticketStudentId, setTicketStudentId] = useState('');
+  const [bulkMeta, setBulkMeta] = useState({
+    exam_name: 'Mid-Term Assessment 2026',
+    program_id: '',
+    subject_id: '',
+    max_marks: 100,
+    passing_marks: 35,
+  });
+  const [bulkScores, setBulkScores] = useState({});
 
   const canEdit = hasPermission('exams', 'create') || hasPermission('exams', 'edit');
   const examStatuses = getStatusOptions(activeTenantId, 'EXAM', true);
@@ -125,6 +146,104 @@ export default function ExamsModule({ selectedChildId }) {
     setViewMode('LIST');
   };
 
+  const openBulkMarks = () => {
+    const defaultProg = tenantPrograms[0]?.id || '';
+    const defaultSub = tenantSubjects.find((s) => s.program_id === defaultProg)?.id || tenantSubjects[0]?.id || '';
+    const nextMeta = {
+      exam_name: 'Mid-Term Assessment 2026',
+      program_id: defaultProg,
+      subject_id: defaultSub,
+      max_marks: 100,
+      passing_marks: 35,
+    };
+    const initScores = {};
+    tenantStudents
+      .filter((s) => !defaultProg || s.program_id === defaultProg)
+      .forEach((s) => {
+        const existing = examMarks.find(
+          (m) =>
+            m.tenant_id === activeTenantId &&
+            m.student_id === s.id &&
+            m.subject_id === defaultSub &&
+            m.exam_name.toLowerCase() === nextMeta.exam_name.toLowerCase()
+        );
+        initScores[s.id] = existing ? existing.marks_obtained : 75;
+      });
+    setBulkMeta(nextMeta);
+    setBulkScores(initScores);
+    setViewMode('BULK_MARKS');
+  };
+
+  const handleSaveBulkMarks = (e) => {
+    e.preventDefault();
+    const classStudents = tenantStudents.filter(
+      (s) => !bulkMeta.program_id || s.program_id === bulkMeta.program_id
+    );
+    if (classStudents.length === 0) {
+      showError('No Students', 'No students enrolled in this class.');
+      return;
+    }
+    const passCode = examStatuses.find((s) => s.value === 'PASS')?.value || examStatuses[0]?.value || 'PASS';
+    const failCode = examStatuses.find((s) => s.value === 'FAIL')?.value || 'FAIL';
+    const baseId = Date.now();
+
+    const newRows = classStudents.map((stu, idx) => {
+      const obtained = Number(bulkScores[stu.id] ?? 0);
+      const passed = obtained >= Number(bulkMeta.passing_marks || 35);
+      return {
+        id: `EXM-${baseId}-${idx}`,
+        tenant_id: activeTenantId,
+        exam_name: bulkMeta.exam_name.trim(),
+        student_id: stu.id,
+        program_id: stu.program_id,
+        subject_id: bulkMeta.subject_id,
+        marks_obtained: obtained,
+        max_marks: Number(bulkMeta.max_marks || 100),
+        grade: computeAutoGrade(obtained, Number(bulkMeta.max_marks || 100)),
+        status_code: passed ? passCode : failCode,
+      };
+    });
+
+    const targetIds = new Set(classStudents.map((s) => s.id));
+    setExamMarks((prev) => [
+      ...newRows,
+      ...prev.filter(
+        (m) =>
+          !(
+            m.tenant_id === activeTenantId &&
+            m.subject_id === bulkMeta.subject_id &&
+            m.exam_name.toLowerCase() === bulkMeta.exam_name.trim().toLowerCase() &&
+            targetIds.has(m.student_id)
+          )
+      ),
+    ]);
+    showSuccess('Bulk Marks Saved', `Recorded ${newRows.length} student evaluation(s).`);
+    setSubTab('marks');
+    setViewMode('LIST');
+  };
+
+  const handleExportMarks = () => {
+    if (filteredMarks.length === 0) {
+      showError('No Marks', 'No exam marks to export.');
+      return;
+    }
+    exportToExcel({
+      filename: `${activeInstitution?.code || activeTenantId}_Exam_Marks.xlsx`,
+      sheetName: 'Exam_Marks',
+      columns: [
+        { header: 'Exam Name', key: 'exam_name' },
+        { header: 'Student', get: (m) => tenantStudents.find((s) => s.id === m.student_id)?.full_name || m.student_id },
+        { header: 'Subject', get: (m) => tenantSubjects.find((s) => s.id === m.subject_id)?.name || m.subject_id },
+        { header: 'Obtained', key: 'marks_obtained' },
+        { header: 'Max Marks', key: 'max_marks' },
+        { header: 'Grade', key: 'grade' },
+        { header: 'Result', key: 'status_code' },
+      ],
+      rows: filteredMarks,
+    });
+    showSuccess('Excel Exported');
+  };
+
   if (viewMode === 'ADD_SCHED') {
     return (
       <div className="erp-card">
@@ -173,6 +292,204 @@ export default function ExamsModule({ selectedChildId }) {
           <div className="erp-form-group"><label className="erp-form-label">Grade</label><input className="erp-form-input" value={markForm.grade || ''} onChange={(e) => setMarkForm({ ...markForm, grade: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Result Status *</label><SearchableSelect options={examStatuses} value={markForm.status_code || ''} onChange={(val) => setMarkForm({ ...markForm, status_code: val })} /></div>
         </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'BULK_MARKS') {
+    const classStudents = tenantStudents.filter(
+      (s) => !bulkMeta.program_id || s.program_id === bulkMeta.program_id
+    );
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Exams
+            </button>
+            <h2 className="erp-card-title">Bulk Subject Marks Entry Grid</h2>
+          </div>
+          <button type="submit" form="bulk-marks-form" className="erp-btn-primary">
+            <Save size={15} /> Save Marks ({classStudents.length})
+          </button>
+        </div>
+
+        <form id="bulk-marks-form" onSubmit={handleSaveBulkMarks}>
+          <div className="erp-form-grid" style={{ marginBottom: 16 }}>
+            <div className="erp-form-group"><label className="erp-form-label">Exam Title *</label><input className="erp-form-input" required value={bulkMeta.exam_name} onChange={(e) => setBulkMeta({ ...bulkMeta, exam_name: e.target.value })} /></div>
+            <div className="erp-form-group">
+              <label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label>
+              <SearchableSelect
+                options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))}
+                value={bulkMeta.program_id}
+                onChange={(val) => setBulkMeta({ ...bulkMeta, program_id: val })}
+              />
+            </div>
+            <div className="erp-form-group">
+              <label className="erp-form-label">Subject *</label>
+              <SearchableSelect
+                options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))}
+                value={bulkMeta.subject_id}
+                onChange={(val) => setBulkMeta({ ...bulkMeta, subject_id: val })}
+              />
+            </div>
+            <div className="erp-form-group"><label className="erp-form-label">Max Marks *</label><input type="number" min={1} className="erp-form-input" required value={bulkMeta.max_marks} onChange={(e) => setBulkMeta({ ...bulkMeta, max_marks: Number(e.target.value) })} /></div>
+            <div className="erp-form-group"><label className="erp-form-label">Passing Marks *</label><input type="number" min={0} className="erp-form-input" required value={bulkMeta.passing_marks} onChange={(e) => setBulkMeta({ ...bulkMeta, passing_marks: Number(e.target.value) })} /></div>
+          </div>
+
+          <div className="erp-table-responsive">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Roll No</th>
+                  <th>Admission No</th>
+                  <th>Student Name</th>
+                  <th>Marks Obtained (/{bulkMeta.max_marks})</th>
+                  <th>Auto Grade</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {classStudents.length === 0 ? (
+                  <tr><td colSpan={6} className="erp-empty-cell">No students found in selected class.</td></tr>
+                ) : (
+                  classStudents.map((stu) => {
+                    const val = bulkScores[stu.id] ?? 0;
+                    const grade = computeAutoGrade(val, bulkMeta.max_marks);
+                    const passed = Number(val) >= Number(bulkMeta.passing_marks || 35);
+                    return (
+                      <tr key={stu.id}>
+                        <td><strong>{stu.roll_no}</strong></td>
+                        <td><code>{stu.admission_no}</code></td>
+                        <td><strong>{stu.full_name}</strong></td>
+                        <td style={{ maxWidth: 150 }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={bulkMeta.max_marks}
+                            className="erp-form-input"
+                            value={val}
+                            onChange={(e) =>
+                              setBulkScores((prev) => ({ ...prev, [stu.id]: Number(e.target.value) }))
+                            }
+                          />
+                        </td>
+                        <td><span className="erp-status-pill pill-purple">{grade}</span></td>
+                        <td>
+                          <span className={`erp-badge ${passed ? 'badge-green' : 'badge-red'}`}>
+                            {passed ? 'PASS' : 'FAIL'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'HALL_TICKET') {
+    const activeStu =
+      tenantStudents.find((s) => s.id === ticketStudentId) ||
+      (currentUser?.role === 'STUDENT' ? tenantStudents.find((s) => s.id === currentUser.student_id) : null) ||
+      (currentUser?.role === 'PARENT' ? tenantStudents.find((s) => s.id === (selectedChildId || currentUser.child_ids?.[0])) : null) ||
+      tenantStudents[0];
+    const stuSchedules = examSchedules.filter(
+      (es) => es.tenant_id === activeTenantId && (!activeStu?.program_id || es.program_id === activeStu.program_id)
+    );
+    const progName = programs.find((p) => p.id === activeStu?.program_id)?.name || '-';
+    const divName = divisions.find((d) => d.id === activeStu?.division_id)?.name || '-';
+
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Exams
+            </button>
+            <h2 className="erp-card-title">Examination Admit Card / Hall Ticket</h2>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            {!['STUDENT', 'PARENT'].includes(currentUser?.role) && (
+              <div style={{ minWidth: 220 }}>
+                <SearchableSelect
+                  options={tenantStudents.map((s) => ({ value: s.id, label: `${s.full_name} (${s.roll_no})` }))}
+                  value={activeStu?.id || ''}
+                  onChange={setTicketStudentId}
+                />
+              </div>
+            )}
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print Admit Card
+            </button>
+          </div>
+        </div>
+
+        {activeStu && (
+          <div className="receipt-sheet">
+            <div className="receipt-header">
+              <div>
+                <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>{activeInstitution?.name}</h2>
+                <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>
+                  {activeInstitution?.city}, {activeInstitution?.state} • EXAMINATION HALL TICKET / ADMIT CARD
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <code style={{ fontSize: 14, fontWeight: 800, color: '#0284c7' }}>HT-{activeStu.admission_no}</code>
+                <div style={{ fontSize: 12, color: '#059669', fontWeight: 700, marginTop: 4 }}>ELIGIBLE FOR EXAM</div>
+              </div>
+            </div>
+
+            <div className="receipt-meta-grid">
+              <div><strong>Candidate Name:</strong> {activeStu.full_name}</div>
+              <div><strong>Roll No:</strong> {activeStu.roll_no}</div>
+              <div><strong>Admission No:</strong> {activeStu.admission_no}</div>
+              <div><strong>{activeInstitution?.program_label || 'Class'}:</strong> {progName} ({divName})</div>
+              <div><strong>Parent / Guardian:</strong> {activeStu.parent_name}</div>
+              <div><strong>Contact Phone:</strong> {activeStu.parent_phone}</div>
+            </div>
+
+            <div className="erp-table-responsive">
+              <table className="erp-table">
+                <thead>
+                  <tr>
+                    <th>Exam Name</th>
+                    <th>Subject</th>
+                    <th>Exam Date</th>
+                    <th>Time Slot</th>
+                    <th>Hall / Room</th>
+                    <th>Invigilator Sign</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stuSchedules.length === 0 ? (
+                    <tr><td colSpan={6} className="erp-empty-cell">No exam schedules found for {progName}.</td></tr>
+                  ) : (
+                    stuSchedules.map((es) => (
+                      <tr key={es.id}>
+                        <td><strong>{es.exam_name}</strong></td>
+                        <td>{tenantSubjects.find((s) => s.id === es.subject_id)?.name || es.subject_id}</td>
+                        <td>{es.exam_date}</td>
+                        <td>{es.time_slot}</td>
+                        <td>{es.room}</td>
+                        <td style={{ color: '#94a3b8' }}>____________</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 32, paddingTop: 16, borderTop: '1px dashed #cbd5e1', fontSize: 12.5 }}>
+              <div>Candidate Signature: ____________________</div>
+              <div style={{ textAlign: 'right' }}><strong>Controller of Examinations / Principal</strong></div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -261,6 +578,26 @@ export default function ExamsModule({ selectedChildId }) {
           <Award size={18} color="#0284c7" />
           Examinations — Schedule, Marks &amp; Report Cards
         </h2>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="erp-btn-secondary"
+            onClick={() => {
+              setTicketStudentId(tenantStudents[0]?.id || '');
+              setViewMode('HALL_TICKET');
+            }}
+          >
+            <Ticket size={15} /> Admit Cards
+          </button>
+          <button type="button" className="erp-btn-secondary" onClick={handleExportMarks}>
+            <Download size={15} /> Export Marks Excel
+          </button>
+          {canEdit && (
+            <button type="button" className="erp-btn-secondary" onClick={openBulkMarks}>
+              <Layers size={15} /> Bulk Class Marks
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="erp-tabs">
