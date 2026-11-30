@@ -202,7 +202,12 @@ export function AppProvider({ children }) {
     return { ok: true };
   };
 
-  const logout = () => setCurrentUser(null);
+  const logout = () => {
+    setCurrentUser(null);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      window.history.replaceState({}, '', '/');
+    }
+  };
 
   const resetDemoData = () => {
     try {

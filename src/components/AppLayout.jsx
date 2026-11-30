@@ -370,16 +370,18 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           </div>
         </div>
 
-        <div
-          className="sidebar-bottom-profile"
-          style={{ cursor: 'pointer' }}
+        <button
+          type="button"
+          className={`sidebar-bottom-profile ${activeTab === 'profile' ? 'is-active' : ''}`}
           onClick={() => {
+            setHoveredCat(null);
+            setActiveHeaderDropdown(null);
             setActiveTab('profile');
             setIsMobileOpen(false);
           }}
-          title="Open My Profile"
+          title="Open My Profile (/profile)"
         >
-          <div className="rail-user-avatar-badge" title={currentUser?.name}>
+          <div className="rail-user-avatar-badge">
             {currentUser?.avatar_url ? (
               <img src={currentUser.avatar_url} alt={currentUser?.name} className="profile-avatar-img" />
             ) : (
@@ -393,7 +395,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
               <span className="rail-user-role">{roleLabels[currentUser?.role]}</span>
             </div>
           )}
-        </div>
+        </button>
       </aside>
 
       {/* Collapsed Sidebar Hover Flyout Popover */}

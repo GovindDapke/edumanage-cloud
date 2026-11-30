@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import AppLayout from './components/AppLayout';
 import Login from './components/Login';
@@ -21,22 +21,97 @@ import TimetableModule from './modules/TimetableModule';
 import TransportModule from './modules/TransportModule';
 import UsersModule from './modules/UsersModule';
 
+const TAB_TO_PATH = {
+  super_dashboard: '/super-dashboard',
+  super_institutions: '/institutions',
+  dashboard: '/dashboard',
+  profile: '/profile',
+  master_roles: '/master/roles',
+  master_statuses: '/master/statuses',
+  master_classes: '/master/classes',
+  academics: '/master/classes',
+  master_sections: '/master/sections',
+  master_subjects: '/master/subjects',
+  master_years: '/master/years',
+  institution_setup: '/master/setup',
+  users: '/users',
+  students: '/students',
+  attendance: '/attendance',
+  leaves: '/leaves',
+  timetable: '/timetable',
+  exams: '/exams',
+  fees: '/fees',
+  library: '/library',
+  transport: '/transport',
+  sports: '/sports',
+  notices: '/notices',
+  events: '/events',
+  reports: '/reports',
+};
+
+const PATH_TO_TAB = Object.entries(TAB_TO_PATH).reduce((acc, [tab, path]) => {
+  if (!acc[path]) acc[path] = tab;
+  return acc;
+}, {});
+
+function getInitialTabFromUrl() {
+  if (typeof window === 'undefined') return 'dashboard';
+  const cleanPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+  return PATH_TO_TAB[cleanPath] || null;
+}
+
 function PortalRouter() {
   const { currentUser, isTenantBlocked, hasPermission, logout } = useApp();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabState] = useState(() => getInitialTabFromUrl() || 'dashboard');
   const [selectedChildId, setSelectedChildId] = useState('');
+  const prevUserIdRef = useRef(currentUser?.id || null);
+
+  const navigateTab = useCallback((nextTab, replace = false) => {
+    setActiveTabState(nextTab);
+    if (typeof window === 'undefined') return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const nextPath = TAB_TO_PATH[nextTab] || '/dashboard';
+    if (window.location.pathname !== nextPath) {
+      if (replace) {
+        window.history.replaceState({ tab: nextTab }, '', nextPath);
+      } else {
+        window.history.pushState({ tab: nextTab }, '', nextPath);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    if (!currentUser) return;
-    if (currentUser.role === 'SUPER_ADMIN') {
-      setActiveTab('super_dashboard');
-    } else {
-      setActiveTab('dashboard');
+    if (typeof window === 'undefined') return undefined;
+    const handlePopState = () => {
+      const matched = getInitialTabFromUrl();
+      if (matched) setActiveTabState(matched);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      prevUserIdRef.current = null;
+      return;
     }
+
+    const userChanged = prevUserIdRef.current !== currentUser.id;
+    prevUserIdRef.current = currentUser.id;
+
+    if (userChanged) {
+      const urlTab = getInitialTabFromUrl();
+      const defaultTab = currentUser.role === 'SUPER_ADMIN' ? 'super_dashboard' : 'dashboard';
+      const isSuperOnlyTab = urlTab === 'super_dashboard' || urlTab === 'super_institutions';
+      const targetTab =
+        urlTab && (!isSuperOnlyTab || currentUser.role === 'SUPER_ADMIN') ? urlTab : defaultTab;
+      navigateTab(targetTab, true);
+    }
+
     if (currentUser.role === 'PARENT' && currentUser.child_ids?.length) {
-      setSelectedChildId(currentUser.child_ids[0]);
+      setSelectedChildId((prev) => prev || currentUser.child_ids[0]);
     }
-  }, [currentUser]);
+  }, [currentUser, navigateTab]);
 
   if (!currentUser) {
     return <Login />;
@@ -74,9 +149,9 @@ function PortalRouter() {
   const renderScreen = () => {
     switch (activeTab) {
       case 'super_dashboard':
-        return <SuperAdminModule mode="super_dashboard" onNavigateTab={setActiveTab} />;
+        return <SuperAdminModule mode="super_dashboard" onNavigateTab={navigateTab} />;
       case 'super_institutions':
-        return <SuperAdminModule mode="institutions" onNavigateTab={setActiveTab} />;
+        return <SuperAdminModule mode="institutions" onNavigateTab={navigateTab} />;
       case 'master_roles':
         return hasPermission('master_roles', 'view') ? <RolesModule /> : deniedCard('Master: Roles');
       case 'master_statuses':
@@ -126,14 +201,14 @@ function PortalRouter() {
           <DashboardModule
             selectedChildId={selectedChildId}
             setSelectedChildId={setSelectedChildId}
-            onNavigateTab={setActiveTab}
+            onNavigateTab={navigateTab}
           />
         );
     }
   };
 
   return (
-    <AppLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+    <AppLayout activeTab={activeTab} setActiveTab={navigateTab}>
       {renderScreen()}
     </AppLayout>
   );

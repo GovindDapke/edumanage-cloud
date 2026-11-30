@@ -1,6 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Eye, EyeOff, KeyRound, Mail, Phone, Save, ShieldCheck, Trash2, User } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Building2,
+  Camera,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Link2,
+  Mail,
+  MapPin,
+  Phone,
+  Save,
+  ShieldCheck,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { PERMISSION_MODULES } from '../data/rbacConfig';
 import { showError, showSuccess } from '../utils/swal';
 
 const ROLE_LABELS = {
@@ -11,17 +27,32 @@ const ROLE_LABELS = {
   PARENT: 'Parent / Guardian',
 };
 
+function getPasswordStrength(pwd) {
+  if (!pwd) return { label: '', pct: 0, color: '#e2e8f0' };
+  let score = 0;
+  if (pwd.length >= 6) score += 1;
+  if (pwd.length >= 10) score += 1;
+  if (/[A-Z]/.test(pwd) && /[0-9]/.test(pwd)) score += 1;
+  if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
+  if (score <= 1) return { label: 'Weak', pct: 30, color: '#ef4444' };
+  if (score === 2) return { label: 'Fair', pct: 60, color: '#f59e0b' };
+  if (score === 3) return { label: 'Good', pct: 80, color: '#0284c7' };
+  return { label: 'Strong', pct: 100, color: '#10b981' };
+}
+
 export default function ProfileModule() {
-  const { currentUser, activeInstitution, updateOwnProfile, changeOwnPassword } = useApp();
+  const { currentUser, activeInstitution, getUserPermissions, updateOwnProfile, changeOwnPassword } = useApp();
   const fileInputRef = useRef(null);
 
-  const [subTab, setSubTab] = useState('info'); // 'info' | 'password'
+  const [subTab, setSubTab] = useState('info'); // 'info' | 'password' | 'permissions'
+  const [imageUrlInput, setImageUrlInput] = useState('');
   const [infoForm, setInfoForm] = useState({
     name: '',
     email: '',
     phone: '',
     designation: '',
     department: '',
+    location: '',
     bio: '',
   });
 
@@ -40,9 +71,15 @@ export default function ProfileModule() {
       phone: currentUser.phone || '',
       designation: currentUser.designation || ROLE_LABELS[currentUser.role] || currentUser.role || '',
       department: currentUser.department || '',
+      location: currentUser.location || (activeInstitution ? `${activeInstitution.city}, ${activeInstitution.state}` : 'India Cloud HQ'),
       bio: currentUser.bio || '',
     });
-  }, [currentUser]);
+    setImageUrlInput(
+      currentUser.avatar_url && !currentUser.avatar_url.startsWith('data:') ? currentUser.avatar_url : ''
+    );
+  }, [currentUser, activeInstitution]);
+
+  const userPerms = useMemo(() => (currentUser ? getUserPermissions(currentUser) : {}), [currentUser, getUserPermissions]);
 
   if (!currentUser) return null;
 
@@ -53,6 +90,8 @@ export default function ProfileModule() {
     .join('')
     .substring(0, 2)
     .toUpperCase();
+
+  const pwdStrength = getPasswordStrength(passForm.newPassword);
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -68,16 +107,33 @@ export default function ProfileModule() {
     const reader = new FileReader();
     reader.onload = () => {
       const res = updateOwnProfile({ avatar_url: reader.result });
-      if (res.ok) showSuccess('Profile Photo Updated', 'Your avatar has been saved.');
+      if (res.ok) showSuccess('Profile Photo Updated', 'Your profile photo is now live.');
       else showError('Upload Failed', res.message);
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
+  const handleApplyImageUrl = (e) => {
+    e.preventDefault();
+    const cleaned = imageUrlInput.trim();
+    if (!cleaned) {
+      showError('Missing URL', 'Paste a valid image URL (https://...) or upload a photo.');
+      return;
+    }
+    if (!/^https?:\/\/.+/i.test(cleaned)) {
+      showError('Invalid URL', 'Image URL must start with http:// or https://');
+      return;
+    }
+    const res = updateOwnProfile({ avatar_url: cleaned });
+    if (res.ok) showSuccess('Profile Image Updated', 'Profile photo URL saved.');
+    else showError('Update Failed', res.message);
+  };
+
   const handleRemovePhoto = () => {
+    setImageUrlInput('');
     const res = updateOwnProfile({ avatar_url: '' });
-    if (res.ok) showSuccess('Profile Photo Removed', 'Reverted to default initials avatar.');
+    if (res.ok) showSuccess('Photo Removed', 'Reverted back to initials avatar.');
   };
 
   const handleSaveInfo = (e) => {
@@ -92,13 +148,14 @@ export default function ProfileModule() {
       phone: infoForm.phone.trim(),
       designation: infoForm.designation.trim(),
       department: infoForm.department.trim(),
+      location: infoForm.location.trim(),
       bio: infoForm.bio.trim(),
     });
     if (!res.ok) {
       showError('Update Failed', res.message);
       return;
     }
-    showSuccess('Profile Updated', 'Your personal details have been saved.');
+    showSuccess('Profile Saved', 'Your account information has been updated.');
   };
 
   const handleUpdatePassword = (e) => {
@@ -121,199 +178,252 @@ export default function ProfileModule() {
       return;
     }
     setPassForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    showSuccess('Password Changed', 'Use your new password the next time you sign in.');
+    showSuccess('Password Changed', 'Your new password is active for future sign-ins.');
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="erp-page-header">
-        <div>
-          <h1 className="erp-page-title">My Profile &amp; Account Security</h1>
-          <p className="erp-page-subtitle">
-            Manage your profile photo, contact details, and login password
-          </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Hero Profile Cover Card */}
+      <div className="erp-card profile-hero-card">
+        <div className="profile-hero-banner">
+          <div className="profile-hero-banner-badges">
+            <span className="profile-hero-pill">
+              <Building2 size={13} /> {activeInstitution?.name || 'EduManage Cloud HQ'}
+            </span>
+            <span className="profile-hero-pill is-green">
+              <CheckCircle2 size={13} /> {currentUser.status_code || 'ACTIVE'}
+            </span>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className={`erp-btn ${subTab === 'info' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
-            onClick={() => setSubTab('info')}
-          >
-            <User size={15} /> Personal Info
-          </button>
-          <button
-            type="button"
-            className={`erp-btn ${subTab === 'password' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
-            onClick={() => setSubTab('password')}
-          >
-            <KeyRound size={15} /> Change Password
-          </button>
+
+        <div className="profile-hero-body">
+          <div className="profile-hero-identity">
+            <div className="profile-avatar-xl-wrap">
+              {currentUser.avatar_url ? (
+                <img src={currentUser.avatar_url} alt={currentUser.name} className="profile-avatar-xl-img" />
+              ) : (
+                <div className="profile-avatar-xl-fallback">{initials}</div>
+              )}
+              <button
+                type="button"
+                className="profile-avatar-camera-btn"
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload Profile Photo"
+              >
+                <Camera size={14} />
+              </button>
+            </div>
+
+            <div style={{ minWidth: 0, flex: 1, paddingBottom: 2 }}>
+              <h1 style={{ margin: '0 0 4px', fontSize: 20, fontWeight: 800, color: '#0f172a' }}>
+                {currentUser.name}
+              </h1>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px', fontSize: 12.5, color: '#475569' }}>
+                <span style={{ color: '#0284c7', fontWeight: 700 }}>
+                  {currentUser.designation || ROLE_LABELS[currentUser.role] || currentUser.role}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Mail size={13} color="#64748b" /> {currentUser.email}
+                </span>
+                {currentUser.phone && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Phone size={13} color="#64748b" /> {currentUser.phone}
+                  </span>
+                )}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <MapPin size={13} color="#64748b" /> {infoForm.location}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="profile-hero-tabs">
+            <button
+              type="button"
+              className={`erp-btn ${subTab === 'info' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+              onClick={() => setSubTab('info')}
+            >
+              <User size={15} /> Personal Info
+            </button>
+            <button
+              type="button"
+              className={`erp-btn ${subTab === 'password' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+              onClick={() => setSubTab('password')}
+            >
+              <KeyRound size={15} /> Password &amp; Security
+            </button>
+            <button
+              type="button"
+              className={`erp-btn ${subTab === 'permissions' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+              onClick={() => setSubTab('permissions')}
+            >
+              <ShieldCheck size={15} /> My Access
+            </button>
+          </div>
         </div>
       </div>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        style={{ display: 'none' }}
+        onChange={handlePhotoUpload}
+      />
+
       <div className="profile-page-grid">
-        {/* Left Avatar & Identity Card */}
-        <div className="erp-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: 24 }}>
-          <div className="profile-avatar-xl-wrap">
-            {currentUser.avatar_url ? (
-              <img src={currentUser.avatar_url} alt={currentUser.name} className="profile-avatar-xl-img" />
-            ) : (
-              <div className="profile-avatar-xl-fallback">{initials}</div>
-            )}
-            <button
-              type="button"
-              className="profile-avatar-camera-btn"
-              onClick={() => fileInputRef.current?.click()}
-              title="Upload Profile Photo"
-            >
-              <Camera size={15} />
-            </button>
-          </div>
+        {/* Left Card: Photo Controls + Account Metadata */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="erp-card" style={{ padding: 20 }}>
+            <h3 style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+              Profile Photo
+            </h3>
+            <p style={{ margin: '0 0 14px', fontSize: 12, color: '#64748b' }}>
+              Upload PNG/JPG/WEBP (up to 2 MB) or paste an image URL.
+            </p>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            style={{ display: 'none' }}
-            onChange={handlePhotoUpload}
-          />
-
-          <h2 style={{ margin: '14px 0 4px', fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-            {currentUser.name}
-          </h2>
-          <div style={{ fontSize: 12.5, color: '#0284c7', fontWeight: 600 }}>
-            {currentUser.designation || ROLE_LABELS[currentUser.role] || currentUser.role}
-          </div>
-          <span className="erp-badge badge-green" style={{ marginTop: 10 }}>
-            <ShieldCheck size={12} /> {currentUser.status_code || 'ACTIVE'}
-          </span>
-
-          <div style={{ display: 'flex', gap: 8, marginTop: 16, width: '100%' }}>
-            <button
-              type="button"
-              className="erp-btn erp-btn-secondary"
-              style={{ flex: 1, justifyContent: 'center' }}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Camera size={14} /> {currentUser.avatar_url ? 'Change Photo' : 'Upload Photo'}
-            </button>
-            {currentUser.avatar_url && (
+            <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"
-                className="erp-btn erp-btn-danger"
-                onClick={handleRemovePhoto}
-                title="Remove Photo"
+                className="erp-btn erp-btn-primary"
+                style={{ flex: 1, justifyContent: 'center' }}
+                onClick={() => fileInputRef.current?.click()}
               >
-                <Trash2 size={14} />
+                <Camera size={14} /> {currentUser.avatar_url ? 'Change Photo' : 'Upload Photo'}
               </button>
-            )}
+              {currentUser.avatar_url && (
+                <button
+                  type="button"
+                  className="erp-btn erp-btn-danger"
+                  onClick={handleRemovePhoto}
+                  title="Remove Photo"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleApplyImageUrl} style={{ marginTop: 14 }}>
+              <div className="erp-form-group" style={{ marginBottom: 8 }}>
+                <label className="erp-form-label">Or Paste Image URL</label>
+                <input
+                  type="url"
+                  className="erp-form-input"
+                  value={imageUrlInput}
+                  onChange={(e) => setImageUrlInput(e.target.value)}
+                  placeholder="https://example.com/avatar.jpg"
+                />
+              </div>
+              <button
+                type="submit"
+                className="erp-btn erp-btn-secondary"
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                <Link2 size={14} /> Apply Image URL
+              </button>
+            </form>
           </div>
 
-          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 8 }}>
-            Supports PNG, JPG, WEBP up to 2 MB
-          </div>
-
-          <div
-            style={{
-              width: '100%',
-              borderTop: '1px solid #f1f5f9',
-              marginTop: 18,
-              paddingTop: 16,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-              textAlign: 'left',
-              fontSize: 12.5,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#475569' }}>
-              <Mail size={14} color="#02a9e8" />
-              <span style={{ wordBreak: 'break-all' }}>{currentUser.email}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#475569' }}>
-              <Phone size={14} color="#02a9e8" />
-              <span>{currentUser.phone || 'Not provided'}</span>
-            </div>
-            <div style={{ fontSize: 11.5, color: '#64748b', background: '#f8fafc', padding: '8px 10px', borderRadius: 8 }}>
-              <strong>Workspace:</strong> {activeInstitution?.name || 'Platform Super Admin HQ'}
+          <div className="erp-card" style={{ padding: 20 }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+              Account Details
+            </h3>
+            <div className="profile-meta-list">
+              <div className="profile-meta-row">
+                <span>Account ID</span>
+                <strong>{currentUser.id}</strong>
+              </div>
+              <div className="profile-meta-row">
+                <span>Role Code</span>
+                <strong>{currentUser.role}</strong>
+              </div>
+              <div className="profile-meta-row">
+                <span>Workspace</span>
+                <strong>{activeInstitution?.code || 'GLOBAL HQ'}</strong>
+              </div>
+              <div className="profile-meta-row">
+                <span>Password</span>
+                <strong>{currentUser.password ? 'Custom Set' : 'Demo Default'}</strong>
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Right Form Panel */}
+        {/* Right Card: Active Profile Section */}
         <div className="erp-card" style={{ padding: 24 }}>
-          {subTab === 'info' ? (
+          {subTab === 'info' && (
             <form onSubmit={handleSaveInfo}>
               <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
                 Personal &amp; Contact Information
               </h3>
               <p style={{ margin: '0 0 18px', fontSize: 12.5, color: '#64748b' }}>
-                Updates reflect across the header, sidebar, and user directory immediately.
+                Update your profile details, contact information, and campus bio.
               </p>
 
-              <div className="erp-form-grid">
-                <div className="erp-field">
-                  <label>Full Name *</label>
+              <div className="profile-two-col-grid">
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Full Name *</label>
                   <input
-                    className="erp-input"
+                    className="erp-form-input"
                     required
                     value={infoForm.name}
                     onChange={(e) => setInfoForm((p) => ({ ...p, name: e.target.value }))}
                     placeholder="Enter your full name"
                   />
                 </div>
-                <div className="erp-field">
-                  <label>Email Address *</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Email Address *</label>
                   <input
                     type="email"
-                    className="erp-input"
+                    className="erp-form-input"
                     required
                     value={infoForm.email}
                     onChange={(e) => setInfoForm((p) => ({ ...p, email: e.target.value }))}
                     placeholder="name@school.edu"
                   />
                 </div>
-                <div className="erp-field">
-                  <label>Phone / WhatsApp Number</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Phone / WhatsApp Number</label>
                   <input
-                    className="erp-input"
+                    className="erp-form-input"
                     value={infoForm.phone}
                     onChange={(e) => setInfoForm((p) => ({ ...p, phone: e.target.value }))}
                     placeholder="+91 98XXXXXXXX"
                   />
                 </div>
-                <div className="erp-field">
-                  <label>Designation / Title</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Designation / Title</label>
                   <input
-                    className="erp-input"
+                    className="erp-form-input"
                     value={infoForm.designation}
                     onChange={(e) => setInfoForm((p) => ({ ...p, designation: e.target.value }))}
                     placeholder="e.g. Principal / Senior Faculty"
                   />
                 </div>
-                <div className="erp-field">
-                  <label>Department</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Department</label>
                   <input
-                    className="erp-input"
+                    className="erp-form-input"
                     value={infoForm.department}
                     onChange={(e) => setInfoForm((p) => ({ ...p, department: e.target.value }))}
                     placeholder="e.g. Administration / Science"
                   />
                 </div>
-                <div className="erp-field">
-                  <label>Account Role</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">City / Campus Location</label>
                   <input
-                    className="erp-input"
-                    disabled
-                    value={ROLE_LABELS[currentUser.role] || currentUser.role}
+                    className="erp-form-input"
+                    value={infoForm.location}
+                    onChange={(e) => setInfoForm((p) => ({ ...p, location: e.target.value }))}
+                    placeholder="Pune, Maharashtra"
                   />
                 </div>
               </div>
 
-              <div className="erp-field" style={{ marginTop: 14 }}>
-                <label>Short Bio / Notes</label>
+              <div className="erp-form-group" style={{ marginTop: 10 }}>
+                <label className="erp-form-label">About / Bio</label>
                 <textarea
-                  className="erp-input"
+                  className="erp-form-textarea"
                   rows={3}
                   value={infoForm.bio}
                   onChange={(e) => setInfoForm((p) => ({ ...p, bio: e.target.value }))}
@@ -321,30 +431,32 @@ export default function ProfileModule() {
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
                 <button type="submit" className="erp-btn erp-btn-primary">
                   <Save size={15} /> Save Profile Changes
                 </button>
               </div>
             </form>
-          ) : (
+          )}
+
+          {subTab === 'password' && (
             <form onSubmit={handleUpdatePassword}>
               <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
                 Change Account Password
               </h3>
               <p style={{ margin: '0 0 18px', fontSize: 12.5, color: '#64748b' }}>
                 {!currentUser.password
-                  ? 'Default demo password is "admin123". Set a custom password below (min 6 characters).'
-                  : 'Enter your current password to set a new sign-in password.'}
+                  ? 'Default demo password is "admin123". Enter it below to set your custom password.'
+                  : 'Verify your current password and enter a strong new password (minimum 6 characters).'}
               </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 460 }}>
-                <div className="erp-field">
-                  <label>Current Password *</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 480 }}>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Current Password *</label>
                   <div style={{ position: 'relative' }}>
                     <input
                       type={showPwd.current ? 'text' : 'password'}
-                      className="erp-input"
+                      className="erp-form-input"
                       style={{ paddingRight: 38 }}
                       required
                       value={passForm.currentPassword}
@@ -361,12 +473,12 @@ export default function ProfileModule() {
                   </div>
                 </div>
 
-                <div className="erp-field">
-                  <label>New Password *</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">New Password *</label>
                   <div style={{ position: 'relative' }}>
                     <input
                       type={showPwd.next ? 'text' : 'password'}
-                      className="erp-input"
+                      className="erp-form-input"
                       style={{ paddingRight: 38 }}
                       required
                       minLength={6}
@@ -382,14 +494,31 @@ export default function ProfileModule() {
                       {showPwd.next ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
+                  {passForm.newPassword && (
+                    <div style={{ marginTop: 6 }}>
+                      <div style={{ height: 5, borderRadius: 99, background: '#f1f5f9', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${pwdStrength.pct}%`,
+                            height: '100%',
+                            background: pwdStrength.color,
+                            transition: 'width 0.2s ease',
+                          }}
+                        />
+                      </div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: pwdStrength.color, marginTop: 3 }}>
+                        Strength: {pwdStrength.label}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="erp-field">
-                  <label>Confirm New Password *</label>
+                <div className="erp-form-group">
+                  <label className="erp-form-label">Confirm New Password *</label>
                   <div style={{ position: 'relative' }}>
                     <input
                       type={showPwd.confirm ? 'text' : 'password'}
-                      className="erp-input"
+                      className="erp-form-input"
                       style={{ paddingRight: 38 }}
                       required
                       minLength={6}
@@ -405,15 +534,64 @@ export default function ProfileModule() {
                       {showPwd.confirm ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
+                  {passForm.confirmPassword && passForm.newPassword !== passForm.confirmPassword && (
+                    <div style={{ fontSize: 11.5, color: '#ef4444', marginTop: 4 }}>
+                      Passwords do not match
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-start', gap: 10, marginTop: 22 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-start', gap: 10, marginTop: 20 }}>
                 <button type="submit" className="erp-btn erp-btn-primary">
                   <KeyRound size={15} /> Update Password
                 </button>
               </div>
             </form>
+          )}
+
+          {subTab === 'permissions' && (
+            <div>
+              <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                My Role &amp; Module Permissions
+              </h3>
+              <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#64748b' }}>
+                {currentUser.role === 'SUPER_ADMIN'
+                  ? 'Platform Super Admin has full access across all SaaS tenants and modules.'
+                  : 'Permissions assigned to your role and account overrides:'}
+              </p>
+
+              <div className="erp-table-wrap">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Module</th>
+                      <th>View</th>
+                      <th>Create</th>
+                      <th>Edit</th>
+                      <th>Delete</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {PERMISSION_MODULES.map((m) => {
+                      const p =
+                        currentUser.role === 'SUPER_ADMIN'
+                          ? { view: true, create: true, edit: true, delete: true }
+                          : userPerms?.[m.key] || {};
+                      return (
+                        <tr key={m.key}>
+                          <td style={{ fontWeight: 600 }}>{m.label}</td>
+                          <td>{p.view ? <span className="erp-badge badge-green">Yes</span> : <span className="erp-badge badge-slate">No</span>}</td>
+                          <td>{p.create ? <span className="erp-badge badge-blue">Yes</span> : <span className="erp-badge badge-slate">No</span>}</td>
+                          <td>{p.edit ? <span className="erp-badge badge-blue">Yes</span> : <span className="erp-badge badge-slate">No</span>}</td>
+                          <td>{p.delete ? <span className="erp-badge badge-amber">Yes</span> : <span className="erp-badge badge-slate">No</span>}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </div>
       </div>
