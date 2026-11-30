@@ -1,0 +1,543 @@
+import React, { useMemo, useState } from 'react';
+import { ArrowLeft, CreditCard, Eye, IndianRupee, Printer, Receipt, Save } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import DataToolbar from '../components/common/DataToolbar';
+import Pagination, { paginateItems } from '../components/common/Pagination';
+import SearchableSelect from '../components/common/SearchableSelect';
+import StatusBadge from '../components/common/StatusBadge';
+import { showError, showSuccess } from '../utils/swal';
+
+const PAYMENT_MODES = [
+  { value: 'UPI / Online', label: 'UPI / Online' },
+  { value: 'Cash', label: 'Cash Counter' },
+  { value: 'Card', label: 'Debit / Credit Card' },
+  { value: 'NetBanking', label: 'NetBanking / NEFT' },
+  { value: 'Cheque', label: 'Cheque / DD' },
+];
+
+export default function FeesModule({ selectedChildId }) {
+  const {
+    currentUser,
+    activeTenantId,
+    activeInstitution,
+    students,
+    programs,
+    divisions,
+    fees,
+    setFees,
+    feeReceipts,
+    setFeeReceipts,
+    getStatusOptions,
+    hasPermission,
+  } = useApp();
+
+  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'receipts'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'PAY' | 'RECEIPT'
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [form, setForm] = useState({
+    student_id: '',
+    fee_head: 'Term 2 Tuition Fee',
+    due_date: '2026-12-20',
+    amount: 18000,
+    paid_amount: 0,
+    status_code: 'PENDING',
+    payment_mode: '-',
+  });
+
+  const [payTarget, setPayTarget] = useState(null);
+  const [payForm, setPayForm] = useState({
+    pay_amount: 0,
+    payment_mode: 'UPI / Online',
+    payment_date: new Date().toISOString().slice(0, 10),
+    transaction_ref: '',
+    remarks: '',
+  });
+  const [activeReceipt, setActiveReceipt] = useState(null);
+
+  const canManage = hasPermission('fees', 'create');
+  const feeStatuses = getStatusOptions(activeTenantId, 'FEE', true);
+  const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
+
+  const filteredInvoices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return fees
+      .filter((f) => f.tenant_id === activeTenantId)
+      .filter((f) => {
+        if (currentUser?.role === 'STUDENT') return f.student_id === currentUser.student_id;
+        if (currentUser?.role === 'PARENT') return f.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
+        return true;
+      })
+      .filter((f) => {
+        const stuName = tenantStudents.find((s) => s.id === f.student_id)?.full_name || '';
+        const matchQ = !q || f.invoice_no.toLowerCase().includes(q) || f.fee_head.toLowerCase().includes(q) || stuName.toLowerCase().includes(q);
+        const matchStatus = !statusFilter || f.status_code === statusFilter;
+        return matchQ && matchStatus;
+      });
+  }, [fees, activeTenantId, currentUser, selectedChildId, tenantStudents, search, statusFilter]);
+
+  const filteredReceipts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return feeReceipts
+      .filter((r) => r.tenant_id === activeTenantId)
+      .filter((r) => {
+        if (currentUser?.role === 'STUDENT') return r.student_id === currentUser.student_id;
+        if (currentUser?.role === 'PARENT') return r.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
+        return true;
+      })
+      .filter((r) => {
+        const stuName = tenantStudents.find((s) => s.id === r.student_id)?.full_name || '';
+        return (
+          !q ||
+          r.receipt_no.toLowerCase().includes(q) ||
+          r.invoice_no.toLowerCase().includes(q) ||
+          r.fee_head.toLowerCase().includes(q) ||
+          stuName.toLowerCase().includes(q)
+        );
+      });
+  }, [feeReceipts, activeTenantId, currentUser, selectedChildId, tenantStudents, search]);
+
+  const activeList = subTab === 'invoices' ? filteredInvoices : filteredReceipts;
+  const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const openCreateInvoice = () => {
+    setForm({
+      student_id: tenantStudents[0]?.id || '',
+      fee_head: 'Term 3 Tuition Fee',
+      due_date: '2027-01-15',
+      amount: 18500,
+      paid_amount: 0,
+      status_code: feeStatuses.find((s) => s.value === 'PENDING')?.value || feeStatuses[0]?.value || 'PENDING',
+      payment_mode: '-',
+    });
+    setViewMode('CREATE');
+  };
+
+  const handleSaveInvoice = (e) => {
+    e.preventDefault();
+    setFees((prev) => [
+      {
+        ...form,
+        id: `FEE-${Date.now()}`,
+        tenant_id: activeTenantId,
+        invoice_no: `INV-${Date.now().toString().slice(-5)}`,
+      },
+      ...prev,
+    ]);
+    showSuccess('Fee Invoice Created');
+    setViewMode('LIST');
+  };
+
+  const openPayScreen = (inv) => {
+    const balance = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+    setPayTarget(inv);
+    setPayForm({
+      pay_amount: balance,
+      payment_mode: 'UPI / Online',
+      payment_date: new Date().toISOString().slice(0, 10),
+      transaction_ref: `TXN-${Date.now().toString().slice(-6)}`,
+      remarks: 'Fee installment payment',
+    });
+    setViewMode('PAY');
+  };
+
+  const handleCollectPayment = (e) => {
+    e.preventDefault();
+    const balance = Math.max(0, Number(payTarget.amount) - Number(payTarget.paid_amount));
+    const payAmt = Number(payForm.pay_amount);
+
+    if (payAmt <= 0 || payAmt > balance) {
+      showError('Invalid Amount', `Please enter an amount between ₹1 and ₹${balance.toLocaleString('en-IN')}.`);
+      return;
+    }
+
+    const newPaidTotal = Number(payTarget.paid_amount) + payAmt;
+    const isFullyPaid = newPaidTotal >= Number(payTarget.amount);
+
+    setFees((prev) =>
+      prev.map((f) =>
+        f.id === payTarget.id
+          ? {
+              ...f,
+              paid_amount: newPaidTotal,
+              status_code: isFullyPaid ? 'PAID' : 'PARTIAL',
+              payment_mode: payForm.payment_mode,
+            }
+          : f
+      )
+    );
+
+    const newReceipt = {
+      id: `RCP-${Date.now()}`,
+      tenant_id: activeTenantId,
+      receipt_no: `RCPT-${Date.now().toString().slice(-6)}`,
+      invoice_id: payTarget.id,
+      invoice_no: payTarget.invoice_no,
+      student_id: payTarget.student_id,
+      fee_head: payTarget.fee_head,
+      paid_amount: payAmt,
+      payment_date: payForm.payment_date,
+      payment_mode: payForm.payment_mode,
+      transaction_ref: payForm.transaction_ref || '-',
+      collected_by: currentUser?.name || 'Accounts',
+      remarks: payForm.remarks || '-',
+    };
+
+    setFeeReceipts((prev) => [newReceipt, ...prev]);
+    setActiveReceipt(newReceipt);
+    showSuccess('Payment Collected & Receipt Generated', `Receipt ${newReceipt.receipt_no} created.`);
+    setViewMode('RECEIPT');
+  };
+
+  const openLatestReceiptForInvoice = (inv) => {
+    const match = feeReceipts.find((r) => r.invoice_id === inv.id || r.invoice_no === inv.invoice_no);
+    if (match) {
+      setActiveReceipt(match);
+      setViewMode('RECEIPT');
+    } else {
+      showError('No Receipt Found', 'No payment receipt has been recorded for this invoice yet.');
+    }
+  };
+
+  // FULL-PAGE CREATE INVOICE
+  if (viewMode === 'CREATE') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Fees
+            </button>
+            <h2 className="erp-card-title">Create Fee Invoice</h2>
+          </div>
+          <button type="submit" form="fee-full-form" className="erp-btn-primary">
+            <Save size={15} /> Generate Invoice
+          </button>
+        </div>
+        <form id="fee-full-form" onSubmit={handleSaveInvoice} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={form.student_id} onChange={(val) => setForm({ ...form, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Fee Head *</label><input className="erp-form-input" required value={form.fee_head} onChange={(e) => setForm({ ...form, fee_head: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Amount (₹) *</label><input type="number" className="erp-form-input" required value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Due Date *</label><input type="date" className="erp-form-input" required value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Status</label><SearchableSelect options={feeStatuses} value={form.status_code} onChange={(val) => setForm({ ...form, status_code: val })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  // FULL-PAGE COLLECT / PAY FEE INSTALLMENT
+  if (viewMode === 'PAY' && payTarget) {
+    const stu = tenantStudents.find((s) => s.id === payTarget.student_id);
+    const balance = Math.max(0, Number(payTarget.amount) - Number(payTarget.paid_amount));
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Invoices
+            </button>
+            <h2 className="erp-card-title">
+              Collect Fee &amp; Generate Receipt — {payTarget.invoice_no}
+            </h2>
+          </div>
+          <button type="submit" form="pay-fee-form" className="erp-btn-primary">
+            <Receipt size={15} /> Confirm Payment &amp; Print Receipt
+          </button>
+        </div>
+
+        <div className="receipt-meta-grid">
+          <div><strong>Student:</strong> {stu?.full_name} ({stu?.roll_no})</div>
+          <div><strong>Fee Head:</strong> {payTarget.fee_head}</div>
+          <div><strong>Invoice Total:</strong> ₹{Number(payTarget.amount).toLocaleString('en-IN')}</div>
+          <div><strong>Already Paid:</strong> ₹{Number(payTarget.paid_amount).toLocaleString('en-IN')} • <strong style={{ color: '#ef4444' }}>Balance: ₹{balance.toLocaleString('en-IN')}</strong></div>
+        </div>
+
+        <form id="pay-fee-form" onSubmit={handleCollectPayment} className="erp-form-grid">
+          <div className="erp-form-group">
+            <label className="erp-form-label">Amount to Pay Now (₹) *</label>
+            <input
+              type="number"
+              min={1}
+              max={balance}
+              className="erp-form-input"
+              required
+              value={payForm.pay_amount}
+              onChange={(e) => setPayForm({ ...payForm, pay_amount: Number(e.target.value) })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Payment Mode *</label>
+            <SearchableSelect
+              options={PAYMENT_MODES}
+              value={payForm.payment_mode}
+              onChange={(val) => setPayForm({ ...payForm, payment_mode: val })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Payment Date *</label>
+            <input
+              type="date"
+              className="erp-form-input"
+              required
+              value={payForm.payment_date}
+              onChange={(e) => setPayForm({ ...payForm, payment_date: e.target.value })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Transaction / UTR / Cheque Ref</label>
+            <input
+              className="erp-form-input"
+              value={payForm.transaction_ref}
+              onChange={(e) => setPayForm({ ...payForm, transaction_ref: e.target.value })}
+            />
+          </div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="erp-form-label">Remarks</label>
+            <input
+              className="erp-form-input"
+              value={payForm.remarks}
+              onChange={(e) => setPayForm({ ...payForm, remarks: e.target.value })}
+            />
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // FULL-PAGE OFFICIAL PRINTABLE FEE RECEIPT
+  if (viewMode === 'RECEIPT' && activeReceipt) {
+    const stu = tenantStudents.find((s) => s.id === activeReceipt.student_id);
+    const inv = fees.find((f) => f.id === activeReceipt.invoice_id || f.invoice_no === activeReceipt.invoice_no);
+    const progName = programs.find((p) => p.id === stu?.program_id)?.name || '-';
+    const divName = divisions.find((d) => d.id === stu?.division_id)?.name || '-';
+    const remainingBalance = inv ? Math.max(0, Number(inv.amount) - Number(inv.paid_amount)) : 0;
+
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+            <ArrowLeft size={14} /> Back to Fees &amp; Receipts
+          </button>
+          <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+            <Printer size={15} /> Print / Save PDF Receipt
+          </button>
+        </div>
+
+        <div className="receipt-sheet">
+          <div className="receipt-header">
+            <div>
+              <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, color: '#0f172a' }}>
+                {activeInstitution?.name}
+              </h2>
+              <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>
+                {activeInstitution?.city}, {activeInstitution?.state} • {activeInstitution?.phone} • {activeInstitution?.email}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#0284c7', fontWeight: 700, marginTop: 4 }}>
+                OFFICIAL FEE PAYMENT RECEIPT
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: '#0284c7' }}>{activeReceipt.receipt_no}</div>
+              <div style={{ fontSize: 12.5, color: '#475569' }}>Date: <strong>{activeReceipt.payment_date}</strong></div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>Invoice: {activeReceipt.invoice_no}</div>
+            </div>
+          </div>
+
+          <div className="receipt-meta-grid">
+            <div><strong>Student Name:</strong> {stu?.full_name || activeReceipt.student_id}</div>
+            <div><strong>Admission No:</strong> {stu?.admission_no || '-'}</div>
+            <div><strong>{activeInstitution?.program_label || 'Class'}:</strong> {progName} ({divName})</div>
+            <div><strong>Roll No:</strong> {stu?.roll_no || '-'}</div>
+            <div><strong>Parent / Guardian:</strong> {stu?.parent_name || '-'}</div>
+            <div><strong>Payment Mode:</strong> {activeReceipt.payment_mode} ({activeReceipt.transaction_ref})</div>
+          </div>
+
+          <div className="erp-table-responsive">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Particulars / Fee Head</th>
+                  <th style={{ textAlign: 'right' }}>Invoice Amount</th>
+                  <th style={{ textAlign: 'right' }}>Amount Paid (This Receipt)</th>
+                  <th style={{ textAlign: 'right' }}>Balance Due</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>{activeReceipt.fee_head}</strong>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>{activeReceipt.remarks}</div>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>₹{Number(inv?.amount || activeReceipt.paid_amount).toLocaleString('en-IN')}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 800, color: '#059669', fontSize: 15 }}>
+                    ₹{Number(activeReceipt.paid_amount).toLocaleString('en-IN')}
+                  </td>
+                  <td style={{ textAlign: 'right', fontWeight: 700, color: remainingBalance > 0 ? '#ef4444' : '#059669' }}>
+                    ₹{remainingBalance.toLocaleString('en-IN')}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 32, paddingTop: 16, borderTop: '1px dashed #cbd5e1', fontSize: 12.5 }}>
+            <div style={{ color: '#64748b' }}>
+              Collected By: <strong>{activeReceipt.collected_by}</strong>
+              <div style={{ marginTop: 2 }}>This is a computer-generated receipt under Tenant ID {activeTenantId}.</div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontWeight: 700, color: '#0f172a' }}>Authorized Signatory</div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>{activeInstitution?.name}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="erp-card">
+      <div className="erp-card-header">
+        <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <CreditCard size={18} color="#0284c7" />
+          Fees Management, Payments &amp; Receipts
+        </h2>
+      </div>
+
+      <div className="erp-tabs">
+        <button
+          type="button"
+          className={`erp-tab-btn ${subTab === 'invoices' ? 'active' : ''}`}
+          onClick={() => { setSubTab('invoices'); setPage(1); setSearch(''); }}
+        >
+          Fee Invoices ({filteredInvoices.length})
+        </button>
+        <button
+          type="button"
+          className={`erp-tab-btn ${subTab === 'receipts' ? 'active' : ''}`}
+          onClick={() => { setSubTab('receipts'); setPage(1); setSearch(''); }}
+        >
+          Payment Receipts ({filteredReceipts.length})
+        </button>
+      </div>
+
+      <DataToolbar
+        searchValue={search}
+        onSearchChange={(val) => { setSearch(val); setPage(1); }}
+        searchPlaceholder={subTab === 'invoices' ? 'Search invoice no, student, fee head...' : 'Search receipt no, invoice no, student...'}
+        statusOptions={subTab === 'invoices' ? feeStatuses : []}
+        statusValue={statusFilter}
+        onStatusChange={subTab === 'invoices' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
+        actionLabel={canManage && subTab === 'invoices' ? 'Create Fee Invoice' : ''}
+        onAction={canManage && subTab === 'invoices' ? openCreateInvoice : null}
+      />
+
+      <div className="erp-table-responsive">
+        <table className="erp-table">
+          <thead>
+            {subTab === 'invoices' ? (
+              <tr>
+                <th>Invoice No</th>
+                <th>Student</th>
+                <th>Fee Head</th>
+                <th>Due Date</th>
+                <th>Amount</th>
+                <th>Paid</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            ) : (
+              <tr>
+                <th>Receipt No</th>
+                <th>Date</th>
+                <th>Invoice No</th>
+                <th>Student</th>
+                <th>Fee Head</th>
+                <th>Mode</th>
+                <th>Amount Paid</th>
+                <th style={{ textAlign: 'right' }}>Receipt</th>
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {paginatedRows.length === 0 ? (
+              <tr><td colSpan={9} className="erp-empty-cell">No records found.</td></tr>
+            ) : subTab === 'invoices' ? (
+              paginatedRows.map((inv) => {
+                const stu = tenantStudents.find((s) => s.id === inv.student_id);
+                const balance = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+                return (
+                  <tr key={inv.id}>
+                    <td><code style={{ fontWeight: 700, color: '#0284c7' }}>{inv.invoice_no}</code></td>
+                    <td><strong>{stu?.full_name || inv.student_id}</strong></td>
+                    <td>{inv.fee_head}</td>
+                    <td>{inv.due_date}</td>
+                    <td><strong>₹{Number(inv.amount).toLocaleString('en-IN')}</strong></td>
+                    <td style={{ color: '#059669', fontWeight: 600 }}>₹{Number(inv.paid_amount).toLocaleString('en-IN')}</td>
+                    <td style={{ color: balance > 0 ? '#ef4444' : '#64748b', fontWeight: 600 }}>₹{balance.toLocaleString('en-IN')}</td>
+                    <td><StatusBadge moduleKey="FEE" statusCode={inv.status_code} /></td>
+                    <td>
+                      <div className="erp-actions-group">
+                        {Number(inv.paid_amount) > 0 && (
+                          <button
+                            type="button"
+                            className="erp-btn-icon btn-view"
+                            title="View / Print Receipt"
+                            onClick={() => openLatestReceiptForInvoice(inv)}
+                          >
+                            <Receipt size={14} />
+                          </button>
+                        )}
+                        {balance > 0 && (
+                          <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => openPayScreen(inv)}>
+                            <IndianRupee size={13} /> {canManage ? 'Collect' : 'Pay'}
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            ) : (
+              paginatedRows.map((rcp) => {
+                const stu = tenantStudents.find((s) => s.id === rcp.student_id);
+                return (
+                  <tr key={rcp.id}>
+                    <td><code style={{ fontWeight: 700, color: '#0284c7' }}>{rcp.receipt_no}</code></td>
+                    <td>{rcp.payment_date}</td>
+                    <td>{rcp.invoice_no}</td>
+                    <td><strong>{stu?.full_name || rcp.student_id}</strong></td>
+                    <td>{rcp.fee_head}</td>
+                    <td><span className="erp-status-pill pill-blue">{rcp.payment_mode}</span></td>
+                    <td style={{ color: '#059669', fontWeight: 700 }}>₹{Number(rcp.paid_amount).toLocaleString('en-IN')}</td>
+                    <td>
+                      <div className="erp-actions-group">
+                        <button
+                          type="button"
+                          className="erp-btn-icon btn-view"
+                          title="View & Print Receipt"
+                          onClick={() => {
+                            setActiveReceipt(rcp);
+                            setViewMode('RECEIPT');
+                          }}
+                        >
+                          <Eye size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+    </div>
+  );
+}

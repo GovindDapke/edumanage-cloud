@@ -1,0 +1,228 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Trophy } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import DataToolbar from '../components/common/DataToolbar';
+import Modal from '../components/common/Modal';
+import Pagination, { paginateItems } from '../components/common/Pagination';
+import SearchableSelect from '../components/common/SearchableSelect';
+import StatusBadge from '../components/common/StatusBadge';
+import { showSuccess, showToast } from '../utils/swal';
+
+export default function SportsModule({ selectedChildId }) {
+  const {
+    currentUser,
+    activeTenantId,
+    students,
+    sportsClubs,
+    setSportsClubs,
+    sportsParticipations,
+    setSportsParticipations,
+    getStatusOptions,
+    hasPermission,
+  } = useApp();
+
+  const [subTab, setSubTab] = useState('participants');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [clubModal, setClubModal] = useState(false);
+  const [clubForm, setClubForm] = useState({});
+  const [partModal, setPartModal] = useState(false);
+  const [partForm, setPartForm] = useState({});
+
+  const canManage = hasPermission('sports', 'create') || hasPermission('sports', 'edit');
+  const sportsStatuses = getStatusOptions(activeTenantId, 'SPORTS', true);
+  const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
+  const tenantClubs = sportsClubs.filter((c) => c.tenant_id === activeTenantId);
+
+  const filteredClubs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tenantClubs.filter(
+      (c) => !q || c.name.toLowerCase().includes(q) || c.coach_name.toLowerCase().includes(q) || c.category.toLowerCase().includes(q)
+    );
+  }, [tenantClubs, search]);
+
+  const filteredParticipants = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sportsParticipations
+      .filter((p) => p.tenant_id === activeTenantId)
+      .filter((p) => {
+        if (currentUser?.role === 'STUDENT') return p.student_id === currentUser.student_id;
+        if (currentUser?.role === 'PARENT') return p.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
+        return true;
+      })
+      .filter((p) => {
+        const stuName = tenantStudents.find((s) => s.id === p.student_id)?.full_name || '';
+        const sportName = tenantClubs.find((c) => c.id === p.sport_id)?.name || '';
+        const matchQ = !q || stuName.toLowerCase().includes(q) || sportName.toLowerCase().includes(q) || p.achievement.toLowerCase().includes(q);
+        const matchStatus = !statusFilter || p.status_code === statusFilter;
+        return matchQ && matchStatus;
+      });
+  }, [sportsParticipations, activeTenantId, currentUser, selectedChildId, tenantStudents, tenantClubs, search, statusFilter]);
+
+  const activeList = subTab === 'clubs' ? filteredClubs : filteredParticipants;
+  const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const openAddClub = () => {
+    setClubForm({ name: '', category: 'Outdoor Sport', coach_name: '', schedule: 'Mon / Wed • 4:00 PM', venue: 'Main Ground', max_seats: 25, is_active: true });
+    setClubModal(true);
+  };
+
+  const saveClub = (e) => {
+    e.preventDefault();
+    setSportsClubs((prev) => [{ ...clubForm, id: `SP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+    showSuccess('Sport / Club Added');
+    setClubModal(false);
+  };
+
+  const openAddParticipant = () => {
+    setPartForm({
+      sport_id: tenantClubs[0]?.id || '',
+      student_id: tenantStudents[0]?.id || '',
+      role_position: '',
+      achievement: '',
+      status_code: sportsStatuses[0]?.value || 'ACTIVE_MEMBER',
+    });
+    setPartModal(true);
+  };
+
+  const saveParticipant = (e) => {
+    e.preventDefault();
+    setSportsParticipations((prev) => [{ ...partForm, id: `SPP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+    showSuccess('Student Enrolled in Sport / Club');
+    setPartModal(false);
+  };
+
+  const updateSportStatus = (id, statusCode) => {
+    setSportsParticipations((prev) => prev.map((p) => (p.id === id ? { ...p, status_code: statusCode } : p)));
+    showToast('Sports status updated');
+  };
+
+  return (
+    <div className="erp-card">
+      <div className="erp-card-header">
+        <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Trophy size={18} color="#0284c7" />
+          Sports, Athletics &amp; Extra-Curricular Clubs
+        </h2>
+      </div>
+
+      <div className="erp-tabs">
+        <button type="button" className={`erp-tab-btn ${subTab === 'participants' ? 'active' : ''}`} onClick={() => { setSubTab('participants'); setPage(1); setSearch(''); }}>
+          Student Participation &amp; Medals ({filteredParticipants.length})
+        </button>
+        <button type="button" className={`erp-tab-btn ${subTab === 'clubs' ? 'active' : ''}`} onClick={() => { setSubTab('clubs'); setPage(1); setSearch(''); }}>
+          Sports &amp; Clubs Directory ({tenantClubs.length})
+        </button>
+      </div>
+
+      <DataToolbar
+        searchValue={search}
+        onSearchChange={(val) => { setSearch(val); setPage(1); }}
+        searchPlaceholder={subTab === 'clubs' ? 'Search sport, coach, category...' : 'Search student, sport, achievement...'}
+        statusOptions={subTab === 'participants' ? sportsStatuses : []}
+        statusValue={statusFilter}
+        onStatusChange={subTab === 'participants' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
+        actionLabel={canManage ? (subTab === 'clubs' ? 'Add Sport / Club' : 'Enroll Student') : ''}
+        onAction={canManage ? (subTab === 'clubs' ? openAddClub : openAddParticipant) : null}
+      />
+
+      <div className="erp-table-responsive">
+        <table className="erp-table">
+          <thead>
+            {subTab === 'clubs' ? (
+              <tr>
+                <th>Sport / Club</th>
+                <th>Category</th>
+                <th>Coach</th>
+                <th>Schedule</th>
+                <th>Venue</th>
+                <th>Seats</th>
+              </tr>
+            ) : (
+              <tr>
+                <th>Student</th>
+                <th>Sport / Club</th>
+                <th>Position</th>
+                <th>Achievement</th>
+                <th>Status</th>
+                {canManage && <th style={{ textAlign: 'right' }}>Update</th>}
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {paginatedRows.length === 0 ? (
+              <tr><td colSpan={6} className="erp-empty-cell">No sports records found.</td></tr>
+            ) : subTab === 'clubs' ? (
+              paginatedRows.map((c) => (
+                <tr key={c.id}>
+                  <td><strong>{c.name}</strong></td>
+                  <td><span className="erp-status-pill pill-blue">{c.category}</span></td>
+                  <td>{c.coach_name}</td>
+                  <td>{c.schedule}</td>
+                  <td>{c.venue}</td>
+                  <td>{c.max_seats}</td>
+                </tr>
+              ))
+            ) : (
+              paginatedRows.map((p) => {
+                const stu = tenantStudents.find((s) => s.id === p.student_id);
+                const club = tenantClubs.find((c) => c.id === p.sport_id);
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <div style={{ fontWeight: 700 }}>{stu?.full_name || p.student_id}</div>
+                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Roll: {stu?.roll_no}</div>
+                    </td>
+                    <td><strong>{club?.name || p.sport_id}</strong></td>
+                    <td>{p.role_position || '-'}</td>
+                    <td>{p.achievement || '-'}</td>
+                    <td><StatusBadge moduleKey="SPORTS" statusCode={p.status_code} /></td>
+                    {canManage && (
+                      <td style={{ textAlign: 'right', minWidth: 180 }}>
+                        <SearchableSelect options={sportsStatuses} value={p.status_code} onChange={(val) => updateSportStatus(p.id, val)} />
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+
+      <Modal isOpen={clubModal} onClose={() => setClubModal(false)} title="Add Sport / Club" wide>
+        <form id="club-form" onSubmit={saveClub} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Sport / Club Name *</label><input className="erp-form-input" required value={clubForm.name || ''} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Outdoor Sport', label: 'Outdoor Sport' }, { value: 'Court Sport', label: 'Court Sport' }, { value: 'Indoor / STEM', label: 'Indoor / STEM' }]} value={clubForm.category || 'Outdoor Sport'} onChange={(val) => setClubForm({ ...clubForm, category: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Coach / Mentor *</label><input className="erp-form-input" required value={clubForm.coach_name || ''} onChange={(e) => setClubForm({ ...clubForm, coach_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Schedule</label><input className="erp-form-input" value={clubForm.schedule || ''} onChange={(e) => setClubForm({ ...clubForm, schedule: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Venue / Ground</label><input className="erp-form-input" value={clubForm.venue || ''} onChange={(e) => setClubForm({ ...clubForm, venue: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Max Seats</label><input type="number" className="erp-form-input" value={clubForm.max_seats || 25} onChange={(e) => setClubForm({ ...clubForm, max_seats: Number(e.target.value) })} /></div>
+        </form>
+        <div className="erp-modal-actions">
+          <button type="button" className="erp-btn-secondary" onClick={() => setClubModal(false)}>Cancel</button>
+          <button type="submit" form="club-form" className="erp-btn-primary"><Plus size={14} /> Save Club</button>
+        </div>
+      </Modal>
+
+      <Modal isOpen={partModal} onClose={() => setPartModal(false)} title="Enroll Student in Sport / Club" wide>
+        <form id="part-form" onSubmit={saveParticipant} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Sport / Club *</label><SearchableSelect options={tenantClubs.map((c) => ({ value: c.id, label: c.name, sublabel: c.category }))} value={partForm.sport_id || ''} onChange={(val) => setPartForm({ ...partForm, sport_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={partForm.student_id || ''} onChange={(val) => setPartForm({ ...partForm, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Role / Position</label><input className="erp-form-input" value={partForm.role_position || ''} onChange={(e) => setPartForm({ ...partForm, role_position: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Achievement / Medal</label><input className="erp-form-input" value={partForm.achievement || ''} onChange={(e) => setPartForm({ ...partForm, achievement: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={sportsStatuses} value={partForm.status_code || ''} onChange={(val) => setPartForm({ ...partForm, status_code: val })} /></div>
+        </form>
+        <div className="erp-modal-actions">
+          <button type="button" className="erp-btn-secondary" onClick={() => setPartModal(false)}>Cancel</button>
+          <button type="submit" form="part-form" className="erp-btn-primary"><Plus size={14} /> Enroll</button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
