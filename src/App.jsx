@@ -11,6 +11,7 @@ import FeesModule from './modules/FeesModule';
 import LeavesModule from './modules/LeavesModule';
 import LibraryModule from './modules/LibraryModule';
 import MasterStatusesModule from './modules/MasterStatusesModule';
+import ProfileModule from './modules/ProfileModule';
 import ReportsModule from './modules/ReportsModule';
 import RolesModule from './modules/RolesModule';
 import SportsModule from './modules/SportsModule';
@@ -117,6 +118,8 @@ function PortalRouter() {
         return hasPermission('events', 'view') ? <CommunicationModule mode="events" /> : deniedCard('Events');
       case 'reports':
         return hasPermission('reports', 'view') ? <ReportsModule /> : deniedCard('Reports');
+      case 'profile':
+        return <ProfileModule />;
       case 'dashboard':
       default:
         return (

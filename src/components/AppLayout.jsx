@@ -15,11 +15,14 @@ import {
   GraduationCap,
   Layers,
   LayoutDashboard,
+  LogOut,
   PlaneTakeoff,
+  RotateCcw,
   Settings,
   ShieldCheck,
   Sliders,
   Trophy,
+  UserCircle,
   Users,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -179,8 +182,10 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
   );
 
   const activeLabel =
-    categories.flatMap((c) => (c.items.length ? c.items : [c])).find((i) => i.id === activeTab)?.label ||
-    (isSuperAdmin ? 'SaaS Overview' : 'Overview');
+    activeTab === 'profile'
+      ? 'My Profile'
+      : categories.flatMap((c) => (c.items.length ? c.items : [c])).find((i) => i.id === activeTab)?.label ||
+        (isSuperAdmin ? 'SaaS Overview' : 'Overview');
 
   const tenantNotices = notices.filter((n) => n.tenant_id === activeTenantId);
 
@@ -365,9 +370,21 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           </div>
         </div>
 
-        <div className="sidebar-bottom-profile">
+        <div
+          className="sidebar-bottom-profile"
+          style={{ cursor: 'pointer' }}
+          onClick={() => {
+            setActiveTab('profile');
+            setIsMobileOpen(false);
+          }}
+          title="Open My Profile"
+        >
           <div className="rail-user-avatar-badge" title={currentUser?.name}>
-            <span>{initials}</span>
+            {currentUser?.avatar_url ? (
+              <img src={currentUser.avatar_url} alt={currentUser?.name} className="profile-avatar-img" />
+            ) : (
+              <span>{initials}</span>
+            )}
             <span className="user-online-dot" />
           </div>
           {!isCollapsed && (
@@ -568,7 +585,13 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                   setActiveHeaderDropdown((prev) => (prev === 'profile' ? null : 'profile'))
                 }
               >
-                <div className="profile-avatar-circle">{initials}</div>
+                <div className="profile-avatar-circle">
+                  {currentUser?.avatar_url ? (
+                    <img src={currentUser.avatar_url} alt={currentUser?.name} className="profile-avatar-img" />
+                  ) : (
+                    initials
+                  )}
+                </div>
                 <div className="profile-info-column">
                   <span className="profile-name-text">{currentUser?.name}</span>
                   <span className="profile-role-tag">{roleLabels[currentUser?.role]}</span>
@@ -579,17 +602,42 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                 <>
                   <div className="menu-backdrop-overlay" onClick={() => setActiveHeaderDropdown(null)} />
                   <div className="profile-dropdown-card">
-                    <div className="profile-card-top">
-                      <div className="profile-avatar-large">{initials}</div>
-                      <div>
+                    <div
+                      className="profile-card-top is-clickable"
+                      onClick={() => {
+                        setActiveHeaderDropdown(null);
+                        setActiveTab('profile');
+                      }}
+                      title="Open Profile Page"
+                    >
+                      <div className="profile-avatar-large">
+                        {currentUser?.avatar_url ? (
+                          <img src={currentUser.avatar_url} alt={currentUser?.name} className="profile-avatar-img" />
+                        ) : (
+                          initials
+                        )}
+                      </div>
+                      <div style={{ minWidth: 0 }}>
                         <div className="profile-user-name">{currentUser?.name}</div>
-                        <div className="profile-user-email">{currentUser?.email}</div>
+                        <div className="profile-user-email" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {currentUser?.email}
+                        </div>
                         <span className="profile-user-badge">
                           {activeInstitution?.name || 'Platform Super Admin'}
                         </span>
                       </div>
                     </div>
                     <div className="profile-card-actions">
+                      <button
+                        type="button"
+                        className="profile-menu-action"
+                        onClick={() => {
+                          setActiveHeaderDropdown(null);
+                          setActiveTab('profile');
+                        }}
+                      >
+                        <UserCircle size={14} /> My Profile &amp; Password
+                      </button>
                       <button
                         type="button"
                         className="profile-menu-action"
@@ -604,7 +652,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                           if (result.isConfirmed) resetDemoData();
                         }}
                       >
-                        Reset Demo Data
+                        <RotateCcw size={14} /> Reset Demo Data
                       </button>
                       <button
                         type="button"
@@ -620,7 +668,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                           if (result.isConfirmed) logout();
                         }}
                       >
-                        Sign Out / Switch Portal
+                        <LogOut size={14} /> Sign Out
                       </button>
                     </div>
                   </div>

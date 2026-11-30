@@ -161,7 +161,45 @@ export function AppProvider({ children }) {
     if (!password || password.length < 3) {
       return { ok: false, message: 'Please enter a valid password.' };
     }
+    if (found.password && found.password !== password) {
+      return { ok: false, message: 'Incorrect password. Please try again.' };
+    }
     return loginAsUser(found.id);
+  };
+
+  const updateOwnProfile = (updates) => {
+    if (!currentUser) return { ok: false, message: 'Not signed in.' };
+    const nextEmail = (updates.email ?? currentUser.email ?? '').trim().toLowerCase();
+    if (!nextEmail) return { ok: false, message: 'Email address is required.' };
+    const duplicate = users.find(
+      (u) => u.id !== currentUser.id && u.email.toLowerCase() === nextEmail
+    );
+    if (duplicate) {
+      return { ok: false, message: 'Another account already uses this email address.' };
+    }
+    const updatedUser = {
+      ...currentUser,
+      ...updates,
+      email: nextEmail,
+    };
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedUser : u)));
+    setCurrentUser(updatedUser);
+    return { ok: true, user: updatedUser };
+  };
+
+  const changeOwnPassword = (currentPassword, newPassword) => {
+    if (!currentUser) return { ok: false, message: 'Not signed in.' };
+    const expected = currentUser.password || 'admin123';
+    if (currentPassword !== expected) {
+      return { ok: false, message: 'Current password does not match.' };
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return { ok: false, message: 'New password must be at least 6 characters long.' };
+    }
+    const updatedUser = { ...currentUser, password: newPassword };
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? updatedUser : u)));
+    setCurrentUser(updatedUser);
+    return { ok: true };
   };
 
   const logout = () => setCurrentUser(null);
@@ -276,6 +314,8 @@ export function AppProvider({ children }) {
         hasPermission,
         loginAsUser,
         loginWithCredentials,
+        updateOwnProfile,
+        changeOwnPassword,
         logout,
         resetDemoData,
       }}
