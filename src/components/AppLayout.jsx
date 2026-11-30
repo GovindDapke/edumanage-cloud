@@ -38,6 +38,8 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
     setSuperAdminSelectedTenantId,
     hasPermission,
     notices,
+    students,
+    fees,
     logout,
     resetDemoData,
   } = useApp();
@@ -47,7 +49,8 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
   const [hoveredCat, setHoveredCat] = useState(null);
   const [expandedAccordion, setExpandedAccordion] = useState(null);
   const [popoverPos, setPopoverPos] = useState({ top: 64, notchY: 16 });
-  const [activeHeaderDropdown, setActiveHeaderDropdown] = useState(null); // 'tenant' | 'notif' | 'profile' | null
+  const [activeHeaderDropdown, setActiveHeaderDropdown] = useState(null); // 'tenant' | 'notif' | 'profile' | 'search' | null
+  const [quickQuery, setQuickQuery] = useState('');
   const hoverTimeoutRef = useRef(null);
 
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
@@ -188,6 +191,44 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
         (isSuperAdmin ? 'SaaS Overview' : 'Overview');
 
   const tenantNotices = notices.filter((n) => n.tenant_id === activeTenantId);
+
+  const quickSearchResults = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return [];
+    const results = [];
+
+    const navTargets = [
+      ...categories.flatMap((c) => (c.items.length ? c.items : [c])),
+      { id: 'profile', label: 'My Profile & Password' },
+    ];
+    navTargets.forEach((item) => {
+      if (item.label.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)) {
+        results.push({ key: `nav-${item.id}`, title: item.label, sub: 'Screen / Module', tab: item.id });
+      }
+    });
+
+    if (hasPermission('students', 'view')) {
+      students
+        .filter((s) => s.tenant_id === activeTenantId)
+        .filter((s) => s.full_name.toLowerCase().includes(q) || s.admission_no.toLowerCase().includes(q) || s.roll_no.toLowerCase().includes(q))
+        .slice(0, 4)
+        .forEach((s) => {
+          results.push({ key: `stu-${s.id}`, title: s.full_name, sub: `Student • ${s.admission_no}`, tab: 'students' });
+        });
+    }
+
+    if (hasPermission('fees', 'view')) {
+      fees
+        .filter((f) => f.tenant_id === activeTenantId)
+        .filter((f) => f.invoice_no.toLowerCase().includes(q) || f.fee_head.toLowerCase().includes(q))
+        .slice(0, 3)
+        .forEach((f) => {
+          results.push({ key: `fee-${f.id}`, title: `${f.invoice_no} — ${f.fee_head}`, sub: `Fee Invoice • ₹${f.amount}`, tab: 'fees' });
+        });
+    }
+
+    return results.slice(0, 8);
+  }, [quickQuery, categories, hasPermission, students, fees, activeTenantId]);
 
   const initials = currentUser?.name
     ? currentUser.name
@@ -474,21 +515,54 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
             </nav>
           </div>
 
-          <div className="header-search-zone">
-            <div
-              className="header-quick-search-box"
-              onClick={() => setActiveTab(isSuperAdmin ? 'super_institutions' : 'students')}
-              title="Click to jump to main directory"
-            >
+          <div className="header-search-zone" style={{ position: 'relative' }}>
+            <div className="header-quick-search-box" style={{ cursor: 'text' }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
-              <span className="search-placeholder-text">
-                {activeInstitution ? activeInstitution.name : 'EduManage Cloud'}
-              </span>
+              <input
+                type="text"
+                className="header-quick-search-input"
+                placeholder={`Search ${activeInstitution ? activeInstitution.name : 'modules, students, fees'}...`}
+                value={quickQuery}
+                onFocus={() => quickQuery.trim() && setActiveHeaderDropdown('search')}
+                onChange={(e) => {
+                  setQuickQuery(e.target.value);
+                  setActiveHeaderDropdown(e.target.value.trim() ? 'search' : null);
+                }}
+              />
               <kbd className="search-kbd-shortcut">{activeInstitution?.institution_type || 'SAAS'}</kbd>
             </div>
+
+            {activeHeaderDropdown === 'search' && quickQuery.trim() && (
+              <>
+                <div className="menu-backdrop-overlay" onClick={() => setActiveHeaderDropdown(null)} />
+                <div className="header-search-results-card">
+                  {quickSearchResults.length === 0 ? (
+                    <div style={{ padding: '10px 12px', fontSize: 12.5, color: '#64748b' }}>
+                      No matching module, student, or invoice found.
+                    </div>
+                  ) : (
+                    quickSearchResults.map((res) => (
+                      <button
+                        key={res.key}
+                        type="button"
+                        className="header-search-result-item"
+                        onClick={() => {
+                          setActiveTab(res.tab);
+                          setQuickQuery('');
+                          setActiveHeaderDropdown(null);
+                        }}
+                      >
+                        <div style={{ fontWeight: 600, fontSize: 12.5, color: '#0f172a' }}>{res.title}</div>
+                        <div style={{ fontSize: 11, color: '#0284c7' }}>{res.sub}</div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="header-right-zone">
@@ -568,7 +642,15 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                     </div>
                     <div className="notif-list">
                       {tenantNotices.slice(0, 3).map((n) => (
-                        <div key={n.id} className="notif-item">
+                        <div
+                          key={n.id}
+                          className="notif-item"
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => {
+                            setActiveHeaderDropdown(null);
+                            if (hasPermission('notices', 'view')) setActiveTab('notices');
+                          }}
+                        >
                           <div className="notif-item-title">{n.title}</div>
                           <div className="notif-item-desc">{n.channel} • {n.date}</div>
                         </div>

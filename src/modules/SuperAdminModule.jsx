@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Building2, Crown, Edit3, Eye, Power, Save, Settings2, ShieldCheck, Sliders } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ALL_MODULES } from '../data/seedData';
+import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
@@ -71,6 +72,21 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
   const schoolCount = institutions.filter((i) => i.institution_type === 'SCHOOL').length;
   const collegeCount = institutions.filter((i) => i.institution_type === 'COLLEGE').length;
   const totalRevenue = fees.reduce((acc, f) => acc + Number(f.paid_amount || 0), 0);
+  const totalDueAll = fees.reduce((acc, f) => acc + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0);
+
+  const tenantRevenueChartData = institutions.map((inst) => {
+    const instFees = fees.filter((f) => f.tenant_id === inst.id);
+    const paid = instFees.reduce((acc, f) => acc + Number(f.paid_amount || 0), 0);
+    const due = instFees.reduce((acc, f) => acc + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0);
+    return {
+      label: inst.code || inst.name,
+      primary: paid,
+      secondary: due,
+    };
+  });
+
+  const activeSchools = institutions.filter((i) => i.is_active && i.institution_type === 'SCHOOL').length;
+  const activeColleges = institutions.filter((i) => i.is_active && i.institution_type === 'COLLEGE').length;
 
   const openCreate = () => {
     setEditingId(null);
@@ -316,6 +332,31 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
               </div>
             </div>
           </div>
+        </div>
+
+        <div className="dash-charts-grid">
+          <BarChartCard
+            title="Fee Volume & Pending Dues Across Tenants"
+            subtitle="Collected vs pending fees grouped by institution code"
+            badge={`₹${(totalRevenue + totalDueAll).toLocaleString('en-IN')} Total`}
+            data={tenantRevenueChartData}
+            primaryColor="#0284c7"
+            secondaryColor="#f59e0b"
+            primaryLegend="Collected (₹)"
+            secondaryLegend="Pending Due (₹)"
+            valuePrefix="₹"
+          />
+          <DonutChartCard
+            title="Cloud Tenants by Type & Status"
+            subtitle={`${institutions.length} onboarded schools & colleges`}
+            centerValue={`${activeCount}/${institutions.length}`}
+            centerLabel="Online"
+            segments={[
+              { label: 'Active Schools', value: activeSchools, color: '#0284c7' },
+              { label: 'Active Colleges', value: activeColleges, color: '#10b981' },
+              { label: 'Suspended / Deactivated', value: deactivatedCount, color: '#ef4444' },
+            ]}
+          />
         </div>
 
         <div className="erp-card" style={{ marginBottom: 0 }}>

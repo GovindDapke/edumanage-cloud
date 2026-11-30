@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, CalendarDays, MessageSquare, Plus } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarDays, MessageSquare, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import { showSuccess } from '../utils/swal';
@@ -10,10 +9,10 @@ import { showSuccess } from '../utils/swal';
 export default function CommunicationModule({ mode = 'notices' }) {
   const { currentUser, activeTenantId, notices, setNotices, events, setEvents, hasPermission } = useApp();
 
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [isOpen, setIsOpen] = useState(false);
 
   const [noticeForm, setNoticeForm] = useState({ title: '', target_role: 'ALL', channel: 'App + WhatsApp', message: '' });
   const [eventForm, setEventForm] = useState({ title: '', event_type: 'Academic Event', date: '2026-12-20', description: '' });
@@ -29,6 +28,15 @@ export default function CommunicationModule({ mode = 'notices' }) {
 
   const { rows: paginatedRows, safePage } = paginateItems(list, page, pageSize);
 
+  const openCreate = () => {
+    if (mode === 'notices') {
+      setNoticeForm({ title: '', target_role: 'ALL', channel: 'App + WhatsApp', message: '' });
+    } else {
+      setEventForm({ title: '', event_type: 'Academic Event', date: new Date().toISOString().slice(0, 10), description: '' });
+    }
+    setViewMode('FORM');
+  };
+
   const handleSave = (e) => {
     e.preventDefault();
     if (mode === 'notices') {
@@ -38,8 +46,70 @@ export default function CommunicationModule({ mode = 'notices' }) {
       setEvents((prev) => [{ ...eventForm, id: `EVT-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
       showSuccess('Event / Holiday Added');
     }
-    setIsOpen(false);
+    setViewMode('LIST');
   };
+
+  if (viewMode === 'FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back
+            </button>
+            <h2 className="erp-card-title">
+              {mode === 'notices' ? 'Broadcast Notice / WhatsApp Alert' : 'Add Event / Official Holiday'}
+            </h2>
+          </div>
+          <button type="submit" form="comm-form" className="erp-btn-primary">
+            <Save size={15} /> Publish
+          </button>
+        </div>
+
+        <form id="comm-form" onSubmit={handleSave} className="erp-form-grid">
+          {mode === 'notices' ? (
+            <>
+              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="erp-form-label">Notice Title *</label>
+                <input className="erp-form-input" required value={noticeForm.title} onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })} placeholder="e.g. Winter Vacation Schedule" />
+              </div>
+              <div className="erp-form-group">
+                <label className="erp-form-label">Target Audience *</label>
+                <SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Teachers Only' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} />
+              </div>
+              <div className="erp-form-group">
+                <label className="erp-form-label">Delivery Channel *</label>
+                <SearchableSelect options={[{ value: 'App + WhatsApp', label: 'In-App + WhatsApp' }, { value: 'WhatsApp', label: 'WhatsApp Only' }, { value: 'App + Email + WhatsApp', label: 'All Channels' }]} value={noticeForm.channel} onChange={(val) => setNoticeForm({ ...noticeForm, channel: val })} />
+              </div>
+              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="erp-form-label">Message *</label>
+                <textarea rows={4} className="erp-form-textarea" required value={noticeForm.message} onChange={(e) => setNoticeForm({ ...noticeForm, message: e.target.value })} placeholder="Write clear announcement message..." />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="erp-form-label">Event / Holiday Title *</label>
+                <input className="erp-form-input" required value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} placeholder="e.g. Annual Sports Meet" />
+              </div>
+              <div className="erp-form-group">
+                <label className="erp-form-label">Category *</label>
+                <SearchableSelect options={[{ value: 'Academic Event', label: 'Academic Event' }, { value: 'Holiday', label: 'Official Holiday' }, { value: 'Placement', label: 'Placement / Seminar' }]} value={eventForm.event_type} onChange={(val) => setEventForm({ ...eventForm, event_type: val })} />
+              </div>
+              <div className="erp-form-group">
+                <label className="erp-form-label">Date *</label>
+                <input type="date" className="erp-form-input" required value={eventForm.date} onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })} />
+              </div>
+              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="erp-form-label">Description</label>
+                <textarea rows={4} className="erp-form-textarea" value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} placeholder="Venue, timings, and details..." />
+              </div>
+            </>
+          )}
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -55,7 +125,7 @@ export default function CommunicationModule({ mode = 'notices' }) {
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
         searchPlaceholder={mode === 'notices' ? 'Search notices...' : 'Search events or holidays...'}
         actionLabel={canCreate ? (mode === 'notices' ? 'Send Notice' : 'Add Event / Holiday') : ''}
-        onAction={canCreate ? () => setIsOpen(true) : null}
+        onAction={canCreate ? openCreate : null}
       />
 
       <div className="erp-table-responsive">
@@ -98,30 +168,6 @@ export default function CommunicationModule({ mode = 'notices' }) {
       </div>
 
       <Pagination currentPage={safePage} totalItems={list.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-
-      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title={mode === 'notices' ? 'Broadcast Notice / WhatsApp Alert' : 'Add Event / Holiday'} wide>
-        <form id="comm-form" onSubmit={handleSave} className="erp-form-grid">
-          {mode === 'notices' ? (
-            <>
-              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Notice Title *</label><input className="erp-form-input" required value={noticeForm.title} onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">Target Role *</label><SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Teachers Only' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">Delivery Channel *</label><SearchableSelect options={[{ value: 'App + WhatsApp', label: 'In-App + WhatsApp' }, { value: 'WhatsApp', label: 'WhatsApp Only' }, { value: 'App + Email + WhatsApp', label: 'All Channels' }]} value={noticeForm.channel} onChange={(val) => setNoticeForm({ ...noticeForm, channel: val })} /></div>
-              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Message *</label><textarea rows={3} className="erp-form-textarea" required value={noticeForm.message} onChange={(e) => setNoticeForm({ ...noticeForm, message: e.target.value })} /></div>
-            </>
-          ) : (
-            <>
-              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Event / Holiday Title *</label><input className="erp-form-input" required value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Academic Event', label: 'Academic Event' }, { value: 'Holiday', label: 'Official Holiday' }, { value: 'Placement', label: 'Placement / Seminar' }]} value={eventForm.event_type} onChange={(val) => setEventForm({ ...eventForm, event_type: val })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">Date *</label><input type="date" className="erp-form-input" required value={eventForm.date} onChange={(e) => setEventForm({ ...eventForm, date: e.target.value })} /></div>
-              <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Description</label><textarea rows={3} className="erp-form-textarea" value={eventForm.description} onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })} /></div>
-            </>
-          )}
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setIsOpen(false)}>Cancel</button>
-          <button type="submit" form="comm-form" className="erp-btn-primary"><Plus size={14} /> Publish</button>
-        </div>
-      </Modal>
     </div>
   );
 }

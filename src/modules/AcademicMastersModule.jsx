@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, BookOpen, Building, Edit3, Layers, Plus, Power } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, BookOpen, Building, Edit3, Layers, Plus, Power, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import { showSuccess, showToast } from '../utils/swal';
@@ -27,7 +26,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
   } = useApp();
 
   const [subTab, setSubTab] = useState(initialSubTab);
-  const [pageView, setPageView] = useState('LIST'); // 'LIST' | 'SPLIT'
+  const [pageView, setPageView] = useState('LIST'); // 'LIST' | 'SPLIT' | 'FORM' | 'BULK_GEN'
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -49,7 +48,6 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
   const [editingItem, setEditingItem] = useState(null);
   const [form, setForm] = useState({});
 
-  const [bulkGenOpen, setBulkGenOpen] = useState(false);
   const [bulkGenForm, setBulkGenForm] = useState({ program_id: '', count: 4, capacity: 40, prefix: 'Section' });
 
   const [splitProgramId, setSplitProgramId] = useState('');
@@ -113,6 +111,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
       setForm({ name: '2027-28', start_date: '2027-04-01', end_date: '2028-03-31', is_current: false, is_active: true });
       setModalType('year');
     }
+    setPageView('FORM');
   };
 
   const openEdit = (item) => {
@@ -121,6 +120,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
     setModalType(
       subTab === 'programs' ? 'program' : subTab === 'divisions' ? 'division' : subTab === 'subjects' ? 'subject' : 'year'
     );
+    setPageView('FORM');
   };
 
   const handleSave = (e) => {
@@ -152,6 +152,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
     }
     showSuccess('Master Saved', 'Dropdowns and academic structure updated.');
     setModalType(null);
+    setPageView('LIST');
   };
 
   const handleBulkGenerateSections = (e) => {
@@ -186,7 +187,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
     } else {
       showToast('Sections already exist for this class', 'warning');
     }
-    setBulkGenOpen(false);
+    setPageView('LIST');
   };
 
   const moveStudentDivision = (studentId, nextDivisionId) => {
@@ -239,6 +240,93 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
 
   const getProgramName = (id) => tenantPrograms.find((p) => p.id === id)?.name || '-';
   const getTeacherName = (id) => tenantTeachers.find((t) => t.id === id)?.name || 'Unassigned';
+
+  if (pageView === 'FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setPageView('LIST')}>
+              <ArrowLeft size={14} /> Back
+            </button>
+            <h2 className="erp-card-title">
+              {editingItem ? `Edit ${modalType || 'Master'}` : `Add New ${modalType || 'Master'}`}
+            </h2>
+          </div>
+          <button type="submit" form="academic-master-form" className="erp-btn-primary">
+            <Save size={15} /> Save
+          </button>
+        </div>
+
+        <form id="academic-master-form" onSubmit={handleSave} className="erp-form-grid">
+          {(modalType === 'program' || modalType === 'subject') && (
+            <div className="erp-form-group"><label className="erp-form-label">Code *</label><input className="erp-form-input" required value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
+          )}
+          <div className="erp-form-group"><label className="erp-form-label">Name *</label><input className="erp-form-input" required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          {modalType === 'program' && (
+            <>
+              <div className="erp-form-group"><label className="erp-form-label">Stream / Wing</label><input className="erp-form-input" value={form.stream || ''} onChange={(e) => setForm({ ...form, stream: e.target.value })} /></div>
+              <div className="erp-form-group" style={{ justifyContent: 'center' }}>
+                <label className="erp-switch" style={{ marginTop: 18 }}>
+                  <input type="checkbox" checked={form.has_divisions !== false} onChange={(e) => setForm({ ...form, has_divisions: e.target.checked })} />
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>Divide into multiple {divisionLabel}s (A, B, C...)</span>
+                </label>
+              </div>
+            </>
+          )}
+          {(modalType === 'division' || modalType === 'subject') && (
+            <div className="erp-form-group">
+              <label className="erp-form-label">{programLabel} *</label>
+              <SearchableSelect options={tenantPrograms.filter((p) => p.is_active).map((p) => ({ value: p.id, label: p.name }))} value={form.program_id || ''} onChange={(val) => setForm({ ...form, program_id: val })} />
+            </div>
+          )}
+          {modalType === 'division' && (
+            <>
+              <div className="erp-form-group"><label className="erp-form-label">Seat Capacity</label><input type="number" className="erp-form-input" value={form.capacity || 40} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">Room No</label><input className="erp-form-input" value={form.room_no || ''} onChange={(e) => setForm({ ...form, room_no: e.target.value })} /></div>
+              <div className="erp-form-group">
+                <label className="erp-form-label">Class Teacher / Coordinator</label>
+                <SearchableSelect options={[{ value: '', label: 'Unassigned' }, ...tenantTeachers.map((t) => ({ value: t.id, label: t.name }))]} value={form.class_teacher_id || ''} onChange={(val) => setForm({ ...form, class_teacher_id: val })} />
+              </div>
+            </>
+          )}
+          {modalType === 'year' && (
+            <>
+              <div className="erp-form-group"><label className="erp-form-label">Start Date</label><input type="date" className="erp-form-input" value={form.start_date || ''} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">End Date</label><input type="date" className="erp-form-input" value={form.end_date || ''} onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></div>
+            </>
+          )}
+        </form>
+      </div>
+    );
+  }
+
+  if (pageView === 'BULK_GEN') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setPageView('LIST')}>
+              <ArrowLeft size={14} /> Back to {divisionLabel}s
+            </button>
+            <h2 className="erp-card-title">Bulk Generate {divisionLabel}s (A, B, C...)</h2>
+          </div>
+          <button type="submit" form="bulk-gen-form" className="erp-btn-primary">
+            <Layers size={15} /> Generate {divisionLabel}s
+          </button>
+        </div>
+
+        <form id="bulk-gen-form" onSubmit={handleBulkGenerateSections} className="erp-form-grid">
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="erp-form-label">Select {programLabel} *</label>
+            <SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={bulkGenForm.program_id} onChange={(val) => setBulkGenForm({ ...bulkGenForm, program_id: val })} />
+          </div>
+          <div className="erp-form-group"><label className="erp-form-label">How many {divisionLabel}s? (e.g. 4 = A..D)</label><input type="number" min={1} max={10} className="erp-form-input" value={bulkGenForm.count} onChange={(e) => setBulkGenForm({ ...bulkGenForm, count: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Seat Capacity Each</label><input type="number" min={10} className="erp-form-input" value={bulkGenForm.capacity} onChange={(e) => setBulkGenForm({ ...bulkGenForm, capacity: Number(e.target.value) })} /></div>
+        </form>
+      </div>
+    );
+  }
 
   // FULL-PAGE STUDENT DIVISION / SECTION SPLITTER VIEW (No cramped popup)
   if (pageView === 'SPLIT') {
@@ -388,7 +476,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
                       className="erp-btn-secondary"
                       onClick={() => {
                         setBulkGenForm({ program_id: programFilter || tenantPrograms[0]?.id || '', count: 4, capacity: 40, prefix: divisionLabel });
-                        setBulkGenOpen(true);
+                        setPageView('BULK_GEN');
                       }}
                     >
                       <Layers size={14} /> Bulk Generate {divisionLabel}s
@@ -528,69 +616,6 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
           <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
         </>
       )}
-
-      {/* Add / Edit Master Modal */}
-      <Modal isOpen={Boolean(modalType)} onClose={() => setModalType(null)} title={editingItem ? 'Edit Master' : 'Add Master'} wide>
-        <form id="academic-master-form" onSubmit={handleSave} className="erp-form-grid">
-          {(modalType === 'program' || modalType === 'subject') && (
-            <div className="erp-form-group"><label className="erp-form-label">Code *</label><input className="erp-form-input" required value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
-          )}
-          <div className="erp-form-group"><label className="erp-form-label">Name *</label><input className="erp-form-input" required value={form.name || ''} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-          {modalType === 'program' && (
-            <>
-              <div className="erp-form-group"><label className="erp-form-label">Stream / Wing</label><input className="erp-form-input" value={form.stream || ''} onChange={(e) => setForm({ ...form, stream: e.target.value })} /></div>
-              <div className="erp-form-group" style={{ justifyContent: 'center' }}>
-                <label className="erp-switch" style={{ marginTop: 18 }}>
-                  <input type="checkbox" checked={form.has_divisions !== false} onChange={(e) => setForm({ ...form, has_divisions: e.target.checked })} />
-                  <span style={{ fontSize: 13, fontWeight: 600 }}>Divide into multiple {divisionLabel}s (A, B, C...)</span>
-                </label>
-              </div>
-            </>
-          )}
-          {(modalType === 'division' || modalType === 'subject') && (
-            <div className="erp-form-group">
-              <label className="erp-form-label">{programLabel} *</label>
-              <SearchableSelect options={tenantPrograms.filter((p) => p.is_active).map((p) => ({ value: p.id, label: p.name }))} value={form.program_id || ''} onChange={(val) => setForm({ ...form, program_id: val })} />
-            </div>
-          )}
-          {modalType === 'division' && (
-            <>
-              <div className="erp-form-group"><label className="erp-form-label">Seat Capacity</label><input type="number" className="erp-form-input" value={form.capacity || 40} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">Room No</label><input className="erp-form-input" value={form.room_no || ''} onChange={(e) => setForm({ ...form, room_no: e.target.value })} /></div>
-              <div className="erp-form-group">
-                <label className="erp-form-label">Class Teacher / Coordinator</label>
-                <SearchableSelect options={[{ value: '', label: 'Unassigned' }, ...tenantTeachers.map((t) => ({ value: t.id, label: t.name }))]} value={form.class_teacher_id || ''} onChange={(val) => setForm({ ...form, class_teacher_id: val })} />
-              </div>
-            </>
-          )}
-          {modalType === 'year' && (
-            <>
-              <div className="erp-form-group"><label className="erp-form-label">Start Date</label><input type="date" className="erp-form-input" value={form.start_date || ''} onChange={(e) => setForm({ ...form, start_date: e.target.value })} /></div>
-              <div className="erp-form-group"><label className="erp-form-label">End Date</label><input type="date" className="erp-form-input" value={form.end_date || ''} onChange={(e) => setForm({ ...form, end_date: e.target.value })} /></div>
-            </>
-          )}
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setModalType(null)}>Cancel</button>
-          <button type="submit" form="academic-master-form" className="erp-btn-primary"><Plus size={14} /> Save</button>
-        </div>
-      </Modal>
-
-      {/* Bulk Generate Sections Modal (for Large Schools) */}
-      <Modal isOpen={bulkGenOpen} onClose={() => setBulkGenOpen(false)} title={`Bulk Generate ${divisionLabel}s (A, B, C...)`}>
-        <form id="bulk-gen-form" onSubmit={handleBulkGenerateSections} className="erp-form-grid">
-          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="erp-form-label">Select {programLabel} *</label>
-            <SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={bulkGenForm.program_id} onChange={(val) => setBulkGenForm({ ...bulkGenForm, program_id: val })} />
-          </div>
-          <div className="erp-form-group"><label className="erp-form-label">How many {divisionLabel}s? (e.g. 4 = A..D)</label><input type="number" min={1} max={10} className="erp-form-input" value={bulkGenForm.count} onChange={(e) => setBulkGenForm({ ...bulkGenForm, count: Number(e.target.value) })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Seat Capacity Each</label><input type="number" min={10} className="erp-form-input" value={bulkGenForm.capacity} onChange={(e) => setBulkGenForm({ ...bulkGenForm, capacity: Number(e.target.value) })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setBulkGenOpen(false)}>Cancel</button>
-          <button type="submit" form="bulk-gen-form" className="erp-btn-primary">Generate {divisionLabel}s</button>
-        </div>
-      </Modal>
     </div>
   );
 }

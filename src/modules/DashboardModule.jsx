@@ -1,6 +1,25 @@
 import React from 'react';
-import { Award, Bell, BookMarked, BookOpen, Bus, Calendar, CalendarDays, CheckSquare, CreditCard, GraduationCap, MessageSquare, PlaneTakeoff, ShieldCheck, Sliders, Trophy } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Bell,
+  BookMarked,
+  BookOpen,
+  Bus,
+  Calendar,
+  CalendarDays,
+  CheckSquare,
+  CreditCard,
+  GraduationCap,
+  MessageSquare,
+  PlaneTakeoff,
+  Receipt,
+  ShieldCheck,
+  Sliders,
+  Trophy,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 
@@ -12,8 +31,13 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
     students,
     users,
     programs,
+    divisions,
+    subjects,
     attendance,
     fees,
+    feeReceipts,
+    examMarks,
+    libraryIssues,
     notices,
     events,
     leaves,
@@ -22,12 +46,15 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
 
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantStaff = users.filter((u) => u.tenant_id === activeTenantId && u.role !== 'STUDENT' && u.role !== 'PARENT');
-  const tenantPrograms = programs.filter((p) => p.tenant_id === activeTenantId);
+  const tenantPrograms = programs.filter((p) => p.tenant_id === activeTenantId && p.is_active);
+  const tenantDivisions = divisions.filter((d) => d.tenant_id === activeTenantId && d.is_active);
   const tenantAttendance = attendance.filter((a) => a.tenant_id === activeTenantId);
   const tenantFees = fees.filter((f) => f.tenant_id === activeTenantId);
+  const tenantReceipts = feeReceipts.filter((r) => r.tenant_id === activeTenantId);
   const tenantNotices = notices.filter((n) => n.tenant_id === activeTenantId);
   const tenantEvents = events.filter((e) => e.tenant_id === activeTenantId);
   const tenantLeaves = leaves.filter((l) => l.tenant_id === activeTenantId);
+  const tenantLibOverdue = libraryIssues.filter((i) => i.tenant_id === activeTenantId && i.status_code === 'OVERDUE');
 
   const isParent = currentUser?.role === 'PARENT';
   const isStudent = currentUser?.role === 'STUDENT';
@@ -41,14 +68,83 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
     ? parentChildren.find((c) => c.id === selectedChildId) || parentChildren[0]
     : null;
 
+  const totalBilled = tenantFees.reduce((sum, f) => sum + Number(f.amount || 0), 0);
   const totalCollected = tenantFees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
-  const totalDue = tenantFees.reduce((sum, f) => sum + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0);
+  const totalDue = Math.max(0, totalBilled - totalCollected);
+  const collectionPct = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
+
   const presentCount = tenantAttendance.filter((a) => a.status_code === 'PRESENT').length;
+  const absentCount = tenantAttendance.filter((a) => a.status_code === 'ABSENT').length;
+  const lateOtherCount = Math.max(0, tenantAttendance.length - presentCount - absentCount);
+  const attendancePct = tenantAttendance.length > 0 ? Math.round((presentCount / tenantAttendance.length) * 100) : 100;
+
+  const pendingLeaves = tenantLeaves.filter((l) => l.status_code === 'PENDING');
+  const pendingFeeInvoices = tenantFees.filter((f) => Number(f.amount || 0) > Number(f.paid_amount || 0));
+
+  // Chart 1: Fee Collection vs Pending by Fee Head
+  const feeHeadMap = new Map();
+  tenantFees.forEach((f) => {
+    const key = f.fee_head || 'Fee Head';
+    const prev = feeHeadMap.get(key) || { label: key, primary: 0, secondary: 0 };
+    prev.primary += Number(f.paid_amount || 0);
+    prev.secondary += Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0));
+    feeHeadMap.set(key, prev);
+  });
+  const feeChartData = Array.from(feeHeadMap.values()).slice(0, 6);
+
+  // Chart 2: Class / Course Enrollment vs Capacity
+  const classChartData = tenantPrograms.slice(0, 7).map((p) => {
+    const enrolled = tenantStudents.filter((s) => s.program_id === p.id).length;
+    const cap = tenantDivisions
+      .filter((d) => d.program_id === p.id)
+      .reduce((acc, d) => acc + Number(d.capacity || 0), 0);
+    return {
+      label: p.name,
+      primary: enrolled,
+      secondary: Math.max(0, cap - enrolled),
+      primaryLabel: `${enrolled}`,
+      secondaryLabel: cap > 0 ? `${cap}` : '',
+    };
+  });
+
+  // Student / Parent specific analytics
+  const stuAttendance = activeStudent
+    ? tenantAttendance.filter((a) => a.student_id === activeStudent.id)
+    : [];
+  const stuPresent = stuAttendance.filter((a) => a.status_code === 'PRESENT').length;
+  const stuAbsent = stuAttendance.filter((a) => a.status_code === 'ABSENT').length;
+  const stuOther = Math.max(0, stuAttendance.length - stuPresent - stuAbsent);
+  const stuAttPct = stuAttendance.length > 0 ? Math.round((stuPresent / stuAttendance.length) * 100) : 100;
+
+  const stuMarks = activeStudent
+    ? examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === activeStudent.id)
+    : [];
+  const stuAvgPct =
+    stuMarks.length > 0
+      ? Math.round(
+          (stuMarks.reduce((acc, m) => acc + Number(m.marks_obtained || 0), 0) /
+            Math.max(1, stuMarks.reduce((acc, m) => acc + Number(m.max_marks || 100), 0))) *
+            100
+        )
+      : 0;
+  const stuMarksChartData = stuMarks.map((m) => ({
+    label: subjects.find((s) => s.id === m.subject_id)?.name || m.subject_id,
+    primary: Number(m.marks_obtained || 0),
+    secondary: Math.max(0, Number(m.max_marks || 100) - Number(m.marks_obtained || 0)),
+    primaryLabel: `${m.marks_obtained}`,
+    secondaryLabel: `${m.max_marks}`,
+  }));
+
+  const stuPendingFee = activeStudent
+    ? tenantFees
+        .filter((f) => f.student_id === activeStudent.id)
+        .reduce((acc, f) => acc + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0)
+    : 0;
 
   const shortcuts = [
-    hasPermission('students', 'view') && { id: 'students', title: 'Admissions & Students', desc: 'Student directory, roll numbers & profiles', icon: GraduationCap },
-    hasPermission('attendance', 'view') && { id: 'attendance', title: 'Attendance', desc: 'Daily attendance & WhatsApp alerts', icon: CheckSquare },
-    hasPermission('fees', 'view') && { id: 'fees', title: 'Fees', desc: 'Fee invoices, collections & dues', icon: CreditCard },
+    hasPermission('students', 'view') && { id: 'students', title: 'Admissions & Students', desc: 'Excel import/export, roll numbers & profiles', icon: GraduationCap },
+    hasPermission('attendance', 'view') && { id: 'attendance', title: 'Attendance Roll-Call', desc: 'Bulk class marking, Excel & WhatsApp alerts', icon: CheckSquare },
+    hasPermission('fees', 'view') && { id: 'fees', title: 'Fees & Receipts', desc: 'Invoices, partial pay & printable receipts', icon: CreditCard },
     hasPermission('master_classes', 'view') && { id: 'master_classes', title: `Master: ${activeInstitution?.program_label || 'Classes'}`, desc: 'Classes, multi-sections & capacity', icon: BookOpen },
     hasPermission('master_roles', 'view') && { id: 'master_roles', title: 'Master: Roles', desc: 'Role permissions matrix', icon: ShieldCheck },
     hasPermission('master_statuses', 'view') && { id: 'master_statuses', title: 'Master: Statuses', desc: 'Custom dropdown statuses', icon: Sliders },
@@ -71,7 +167,27 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {!isParent && !isStudent && (
+              <>
+                {hasPermission('attendance', 'create') && (
+                  <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('attendance')}>
+                    <CheckSquare size={14} /> Mark Attendance
+                  </button>
+                )}
+                {hasPermission('fees', 'create') && (
+                  <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('fees')}>
+                    <CreditCard size={14} /> Collect Fee
+                  </button>
+                )}
+                {hasPermission('students', 'create') && (
+                  <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => onNavigateTab('students')}>
+                    <GraduationCap size={14} /> Students
+                  </button>
+                )}
+              </>
+            )}
+
             {isParent && parentChildren.length > 0 && (
               <div style={{ minWidth: 230 }}>
                 <SearchableSelect
@@ -84,6 +200,7 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
                 />
               </div>
             )}
+
             <span className="kpi-live-pill">
               <span className="live-pulsing-dot" />
               {activeInstitution?.code || 'ACTIVE'}
@@ -101,30 +218,19 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
               <div className="kpi-value-text">{tenantStudents.length}</div>
               <div className="kpi-card-bottom">
                 <span className="kpi-bottom-desc">
-                  Across {tenantPrograms.length} {activeInstitution?.program_label || 'Classes'}
+                  Across {tenantPrograms.length} {activeInstitution?.program_label || 'Classes'} • {tenantDivisions.length} {activeInstitution?.division_label || 'Sections'}
                 </span>
-              </div>
-            </div>
-
-            <div className="modern-kpi-card" onClick={() => hasPermission('users', 'view') && onNavigateTab('users')}>
-              <div className="kpi-card-top">
-                <span className="kpi-title-text">Faculty &amp; Staff</span>
-                <span className="kpi-trend-pill neutral">{tenantLeaves.filter((l) => l.status_code === 'PENDING').length} Leaves</span>
-              </div>
-              <div className="kpi-value-text">{tenantStaff.length}</div>
-              <div className="kpi-card-bottom">
-                <span className="kpi-bottom-desc">Active staff accounts</span>
               </div>
             </div>
 
             <div className="modern-kpi-card" onClick={() => hasPermission('attendance', 'view') && onNavigateTab('attendance')}>
               <div className="kpi-card-top">
-                <span className="kpi-title-text">Attendance Logs</span>
-                <span className="kpi-trend-pill positive">Today</span>
+                <span className="kpi-title-text">Attendance Rate</span>
+                <span className="kpi-trend-pill positive">{presentCount}/{tenantAttendance.length} Present</span>
               </div>
-              <div className="kpi-value-text">{presentCount} / {tenantAttendance.length}</div>
+              <div className="kpi-value-text">{attendancePct}%</div>
               <div className="kpi-card-bottom">
-                <span className="kpi-bottom-desc">Present out of recorded logs</span>
+                <span className="kpi-bottom-desc">{absentCount} absent • WhatsApp tracked</span>
               </div>
             </div>
 
@@ -135,34 +241,46 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
               </div>
               <div className="kpi-value-text">₹{totalCollected.toLocaleString('en-IN')}</div>
               <div className="kpi-card-bottom">
-                <span className="kpi-bottom-desc">{tenantFees.length} total invoices</span>
+                <span className="kpi-bottom-desc">{collectionPct}% collected • {tenantReceipts.length} receipts</span>
+              </div>
+            </div>
+
+            <div className="modern-kpi-card" onClick={() => hasPermission('leaves', 'view') && onNavigateTab('leaves')}>
+              <div className="kpi-card-top">
+                <span className="kpi-title-text">Staff &amp; Pending Actions</span>
+                <span className="kpi-trend-pill neutral">{pendingLeaves.length} Leaves</span>
+              </div>
+              <div className="kpi-value-text">{tenantStaff.length} Staff</div>
+              <div className="kpi-card-bottom">
+                <span className="kpi-bottom-desc">{pendingFeeInvoices.length} unpaid invoices • {tenantLibOverdue.length} overdue books</span>
               </div>
             </div>
           </div>
         ) : (
           activeStudent && (
             <div className="modern-kpi-grid">
-              <div className="modern-kpi-card">
+              <div className="modern-kpi-card" onClick={() => onNavigateTab('students')}>
                 <div className="kpi-card-top">
-                  <span className="kpi-title-text">Student Profile</span>
+                  <span className="kpi-title-text">Academic Enrollment</span>
                   <StatusBadge moduleKey="STUDENT" statusCode={activeStudent.status_code} />
                 </div>
-                <div className="kpi-value-text" style={{ fontSize: 20 }}>{activeStudent.full_name}</div>
+                <div className="kpi-value-text" style={{ fontSize: 19 }}>
+                  {programs.find((p) => p.id === activeStudent.program_id)?.name || 'Enrolled'}
+                </div>
                 <div className="kpi-card-bottom">
-                  <span className="kpi-bottom-desc">Roll {activeStudent.roll_no} • {activeStudent.admission_no}</span>
+                  <span className="kpi-bottom-desc">
+                    {divisions.find((d) => d.id === activeStudent.division_id)?.name || '-'} • Roll {activeStudent.roll_no}
+                  </span>
                 </div>
               </div>
 
               <div className="modern-kpi-card" onClick={() => onNavigateTab('attendance')}>
                 <div className="kpi-card-top">
-                  <span className="kpi-title-text">Attendance</span>
-                  <span className="kpi-trend-pill positive">Tracked</span>
+                  <span className="kpi-title-text">Attendance Rate</span>
+                  <span className="kpi-trend-pill positive">{stuPresent}/{stuAttendance.length || 1} Days</span>
                 </div>
-                <div className="kpi-value-text">
-                  {tenantAttendance.filter((a) => a.student_id === activeStudent.id && a.status_code === 'PRESENT').length} /{' '}
-                  {tenantAttendance.filter((a) => a.student_id === activeStudent.id).length || 1}
-                </div>
-                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">View daily log</span></div>
+                <div className="kpi-value-text">{stuAttPct}%</div>
+                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">Click to inspect daily attendance</span></div>
               </div>
 
               <div className="modern-kpi-card" onClick={() => onNavigateTab('fees')}>
@@ -170,31 +288,156 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
                   <span className="kpi-title-text">Pending Fee Balance</span>
                   <span className="kpi-trend-pill warning">Invoices</span>
                 </div>
-                <div className="kpi-value-text">
-                  ₹
-                  {tenantFees
-                    .filter((f) => f.student_id === activeStudent.id)
-                    .reduce((acc, f) => acc + Math.max(0, f.amount - f.paid_amount), 0)
-                    .toLocaleString('en-IN')}
-                </div>
-                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">Click to view or pay</span></div>
+                <div className="kpi-value-text">₹{stuPendingFee.toLocaleString('en-IN')}</div>
+                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">Click for invoices &amp; fee receipts</span></div>
               </div>
 
-              <div className="modern-kpi-card" onClick={() => onNavigateTab('notices')}>
+              <div className="modern-kpi-card" onClick={() => onNavigateTab('exams')}>
                 <div className="kpi-card-top">
-                  <span className="kpi-title-text">Notices</span>
-                  <Bell size={16} color="#0284c7" />
+                  <span className="kpi-title-text">Exam Average</span>
+                  <Award size={16} color="#0284c7" />
                 </div>
-                <div className="kpi-value-text">{tenantNotices.length}</div>
-                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">WhatsApp &amp; in-app updates</span></div>
+                <div className="kpi-value-text">{stuAvgPct}%</div>
+                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">{stuMarks.length} evaluated subjects</span></div>
               </div>
             </div>
           )
         )}
       </div>
 
+      {/* Live Visual Charts */}
+      {!isParent && !isStudent ? (
+        <>
+          <div className="dash-charts-grid">
+            <BarChartCard
+              title="Fee Collection vs Pending Dues"
+              subtitle="Live collection breakdown across active fee heads"
+              badge={`${collectionPct}% Collected`}
+              data={feeChartData}
+              primaryColor="#0284c7"
+              secondaryColor="#f59e0b"
+              primaryLegend="Collected (₹)"
+              secondaryLegend="Pending Due (₹)"
+              valuePrefix="₹"
+            />
+            <DonutChartCard
+              title="Attendance Status Breakdown"
+              subtitle={`Total ${tenantAttendance.length} attendance records logged`}
+              centerValue={`${attendancePct}%`}
+              centerLabel="Present Rate"
+              segments={[
+                { label: 'Present', value: presentCount, color: '#10b981' },
+                { label: 'Absent', value: absentCount, color: '#ef4444' },
+                { label: 'Late / Half Day', value: lateOtherCount, color: '#f59e0b' },
+              ]}
+            />
+          </div>
+
+          <div className="dash-charts-grid">
+            <BarChartCard
+              title={`${activeInstitution?.program_label || 'Class'} Strength vs Open Seats`}
+              subtitle={`Student enrollment across ${tenantPrograms.length} ${activeInstitution?.program_label || 'Classes'}`}
+              badge={`${tenantStudents.length} Students`}
+              data={classChartData}
+              primaryColor="#0ea5e9"
+              secondaryColor="#cbd5e1"
+              primaryLegend="Enrolled Students"
+              secondaryLegend="Available Capacity"
+            />
+
+            <div className="erp-card dash-chart-card">
+              <div className="erp-card-header" style={{ marginBottom: 12 }}>
+                <div>
+                  <h3 className="erp-card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <AlertTriangle size={16} color="#f59e0b" /> Pending Action Queue &amp; Recent Receipts
+                  </h3>
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                    Real-time items requiring attention
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {hasPermission('leaves', 'view') && (
+                  <div
+                    onClick={() => onNavigateTab('leaves')}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 8, background: '#fffbeb', border: '1px solid #fde68a', cursor: 'pointer' }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#92400e' }}>Pending Leave Approvals</span>
+                    <span className="erp-badge badge-amber">{pendingLeaves.length} Pending →</span>
+                  </div>
+                )}
+
+                {hasPermission('fees', 'view') && (
+                  <div
+                    onClick={() => onNavigateTab('fees')}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 8, background: '#f0f9ff', border: '1px solid #bae6fd', cursor: 'pointer' }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#0369a1' }}>Invoices Awaiting Payment</span>
+                    <span className="erp-badge badge-blue">{pendingFeeInvoices.length} Invoices (₹{totalDue.toLocaleString('en-IN')}) →</span>
+                  </div>
+                )}
+
+                {hasPermission('library', 'view') && (
+                  <div
+                    onClick={() => onNavigateTab('library')}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', cursor: 'pointer' }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#991b1b' }}>Overdue Library Books</span>
+                    <span className="erp-badge badge-red">{tenantLibOverdue.length} Overdue →</span>
+                  </div>
+                )}
+              </div>
+
+              {tenantReceipts.length > 0 && (
+                <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Receipt size={13} color="#0284c7" /> Latest Fee Receipts
+                  </div>
+                  {tenantReceipts.slice(0, 2).map((rcp) => {
+                    const stu = tenantStudents.find((s) => s.id === rcp.student_id);
+                    return (
+                      <div key={rcp.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '4px 0' }}>
+                        <span><strong>{rcp.receipt_no}</strong> • {stu?.full_name || rcp.student_id}</span>
+                        <strong style={{ color: '#059669' }}>₹{Number(rcp.amount_paid || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        activeStudent && (
+          <div className="dash-charts-grid">
+            <BarChartCard
+              title="Subject-Wise Exam Performance"
+              subtitle="Marks obtained vs maximum marks by subject"
+              badge={`Avg ${stuAvgPct}%`}
+              data={stuMarksChartData}
+              primaryColor="#0284c7"
+              secondaryColor="#e2e8f0"
+              primaryLegend="Marks Scored"
+              secondaryLegend="Gap to Max"
+            />
+            <DonutChartCard
+              title="Attendance Summary"
+              subtitle={`Based on ${stuAttendance.length} recorded attendance day(s)`}
+              centerValue={`${stuAttPct}%`}
+              centerLabel="Present"
+              segments={[
+                { label: 'Present', value: stuPresent, color: '#10b981' },
+                { label: 'Absent', value: stuAbsent, color: '#ef4444' },
+                { label: 'Late / Other', value: stuOther, color: '#f59e0b' },
+              ]}
+            />
+          </div>
+        )
+      )}
+
       {/* Notices & Events Snapshot */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+      <div className="dash-charts-grid">
         <div className="erp-card" style={{ marginBottom: 0 }}>
           <div className="erp-card-header">
             <h3 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

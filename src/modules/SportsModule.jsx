@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trophy } from 'lucide-react';
+import { ArrowLeft, Save, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
@@ -22,14 +21,13 @@ export default function SportsModule({ selectedChildId }) {
   } = useApp();
 
   const [subTab, setSubTab] = useState('participants');
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CLUB_FORM' | 'PART_FORM'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [clubModal, setClubModal] = useState(false);
   const [clubForm, setClubForm] = useState({});
-  const [partModal, setPartModal] = useState(false);
   const [partForm, setPartForm] = useState({});
 
   const canManage = hasPermission('sports', 'create') || hasPermission('sports', 'edit');
@@ -67,14 +65,14 @@ export default function SportsModule({ selectedChildId }) {
 
   const openAddClub = () => {
     setClubForm({ name: '', category: 'Outdoor Sport', coach_name: '', schedule: 'Mon / Wed • 4:00 PM', venue: 'Main Ground', max_seats: 25, is_active: true });
-    setClubModal(true);
+    setViewMode('CLUB_FORM');
   };
 
   const saveClub = (e) => {
     e.preventDefault();
     setSportsClubs((prev) => [{ ...clubForm, id: `SP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
     showSuccess('Sport / Club Added');
-    setClubModal(false);
+    setViewMode('LIST');
   };
 
   const openAddParticipant = () => {
@@ -85,20 +83,73 @@ export default function SportsModule({ selectedChildId }) {
       achievement: '',
       status_code: sportsStatuses[0]?.value || 'ACTIVE_MEMBER',
     });
-    setPartModal(true);
+    setViewMode('PART_FORM');
   };
 
   const saveParticipant = (e) => {
     e.preventDefault();
     setSportsParticipations((prev) => [{ ...partForm, id: `SPP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
     showSuccess('Student Enrolled in Sport / Club');
-    setPartModal(false);
+    setViewMode('LIST');
   };
 
   const updateSportStatus = (id, statusCode) => {
     setSportsParticipations((prev) => prev.map((p) => (p.id === id ? { ...p, status_code: statusCode } : p)));
     showToast('Sports status updated');
   };
+
+  if (viewMode === 'CLUB_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Clubs
+            </button>
+            <h2 className="erp-card-title">Add Sport / Extra-Curricular Club</h2>
+          </div>
+          <button type="submit" form="club-form" className="erp-btn-primary">
+            <Save size={15} /> Save Club
+          </button>
+        </div>
+
+        <form id="club-form" onSubmit={saveClub} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Sport / Club Name *</label><input className="erp-form-input" required value={clubForm.name || ''} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Outdoor Sport', label: 'Outdoor Sport' }, { value: 'Court Sport', label: 'Court Sport' }, { value: 'Indoor / STEM', label: 'Indoor / STEM' }]} value={clubForm.category || 'Outdoor Sport'} onChange={(val) => setClubForm({ ...clubForm, category: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Coach / Mentor *</label><input className="erp-form-input" required value={clubForm.coach_name || ''} onChange={(e) => setClubForm({ ...clubForm, coach_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Schedule</label><input className="erp-form-input" value={clubForm.schedule || ''} onChange={(e) => setClubForm({ ...clubForm, schedule: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Venue / Ground</label><input className="erp-form-input" value={clubForm.venue || ''} onChange={(e) => setClubForm({ ...clubForm, venue: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Max Seats</label><input type="number" className="erp-form-input" value={clubForm.max_seats || 25} onChange={(e) => setClubForm({ ...clubForm, max_seats: Number(e.target.value) })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'PART_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Participation
+            </button>
+            <h2 className="erp-card-title">Enroll Student in Sport / Club</h2>
+          </div>
+          <button type="submit" form="part-form" className="erp-btn-primary">
+            <Save size={15} /> Enroll Student
+          </button>
+        </div>
+
+        <form id="part-form" onSubmit={saveParticipant} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Sport / Club *</label><SearchableSelect options={tenantClubs.map((c) => ({ value: c.id, label: c.name, sublabel: c.category }))} value={partForm.sport_id || ''} onChange={(val) => setPartForm({ ...partForm, sport_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={partForm.student_id || ''} onChange={(val) => setPartForm({ ...partForm, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Role / Position</label><input className="erp-form-input" value={partForm.role_position || ''} onChange={(e) => setPartForm({ ...partForm, role_position: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Achievement / Medal</label><input className="erp-form-input" value={partForm.achievement || ''} onChange={(e) => setPartForm({ ...partForm, achievement: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={sportsStatuses} value={partForm.status_code || ''} onChange={(val) => setPartForm({ ...partForm, status_code: val })} /></div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -194,35 +245,6 @@ export default function SportsModule({ selectedChildId }) {
       </div>
 
       <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-
-      <Modal isOpen={clubModal} onClose={() => setClubModal(false)} title="Add Sport / Club" wide>
-        <form id="club-form" onSubmit={saveClub} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Sport / Club Name *</label><input className="erp-form-input" required value={clubForm.name || ''} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Outdoor Sport', label: 'Outdoor Sport' }, { value: 'Court Sport', label: 'Court Sport' }, { value: 'Indoor / STEM', label: 'Indoor / STEM' }]} value={clubForm.category || 'Outdoor Sport'} onChange={(val) => setClubForm({ ...clubForm, category: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Coach / Mentor *</label><input className="erp-form-input" required value={clubForm.coach_name || ''} onChange={(e) => setClubForm({ ...clubForm, coach_name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Schedule</label><input className="erp-form-input" value={clubForm.schedule || ''} onChange={(e) => setClubForm({ ...clubForm, schedule: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Venue / Ground</label><input className="erp-form-input" value={clubForm.venue || ''} onChange={(e) => setClubForm({ ...clubForm, venue: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Max Seats</label><input type="number" className="erp-form-input" value={clubForm.max_seats || 25} onChange={(e) => setClubForm({ ...clubForm, max_seats: Number(e.target.value) })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setClubModal(false)}>Cancel</button>
-          <button type="submit" form="club-form" className="erp-btn-primary"><Plus size={14} /> Save Club</button>
-        </div>
-      </Modal>
-
-      <Modal isOpen={partModal} onClose={() => setPartModal(false)} title="Enroll Student in Sport / Club" wide>
-        <form id="part-form" onSubmit={saveParticipant} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Sport / Club *</label><SearchableSelect options={tenantClubs.map((c) => ({ value: c.id, label: c.name, sublabel: c.category }))} value={partForm.sport_id || ''} onChange={(val) => setPartForm({ ...partForm, sport_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={partForm.student_id || ''} onChange={(val) => setPartForm({ ...partForm, student_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Role / Position</label><input className="erp-form-input" value={partForm.role_position || ''} onChange={(e) => setPartForm({ ...partForm, role_position: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Achievement / Medal</label><input className="erp-form-input" value={partForm.achievement || ''} onChange={(e) => setPartForm({ ...partForm, achievement: e.target.value })} /></div>
-          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={sportsStatuses} value={partForm.status_code || ''} onChange={(val) => setPartForm({ ...partForm, status_code: val })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setPartModal(false)}>Cancel</button>
-          <button type="submit" form="part-form" className="erp-btn-primary"><Plus size={14} /> Enroll</button>
-        </div>
-      </Modal>
     </div>
   );
 }

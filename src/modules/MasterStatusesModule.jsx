@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Edit3, Plus, Power, Sliders } from 'lucide-react';
+import { ArrowLeft, Edit3, Plus, Power, Save, Sliders } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { STATUS_COLORS, STATUS_MODULES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
@@ -29,7 +28,7 @@ export default function MasterStatusesModule() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [viewMode, setViewMode] = useState('LIST');
   const [editingStatus, setEditingStatus] = useState(null);
   const [formData, setFormData] = useState({
     module_key: 'STUDENT',
@@ -78,13 +77,13 @@ export default function MasterStatusesModule() {
       is_active: true,
       tenant_id: isSuperAdmin ? 'GLOBAL' : activeTenantId,
     });
-    setIsModalOpen(true);
+    setViewMode('FORM');
   };
 
   const openEdit = (row) => {
     setEditingStatus(row);
     setFormData({ ...row });
-    setIsModalOpen(true);
+    setViewMode('FORM');
   };
 
   const handleSave = (e) => {
@@ -114,7 +113,7 @@ export default function MasterStatusesModule() {
         `"${formData.label}" is now live in ${formData.module_key} dropdowns.`
       );
     }
-    setIsModalOpen(false);
+    setViewMode('LIST');
   };
 
   const toggleActive = (row) => {
@@ -123,6 +122,91 @@ export default function MasterStatusesModule() {
     );
     showToast(`${row.label} ${row.is_active ? 'Deactivated' : 'Activated'}`);
   };
+
+  if (viewMode === 'FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Statuses
+            </button>
+            <h2 className="erp-card-title">
+              {editingStatus ? `Edit Master Status — ${editingStatus.label}` : 'Add Custom Master Status'}
+            </h2>
+          </div>
+          <button type="submit" form="status-form" className="erp-btn-primary">
+            <Save size={15} /> Save Status
+          </button>
+        </div>
+
+        <form id="status-form" onSubmit={handleSave} className="erp-form-grid">
+          <div className="erp-form-group">
+            <label className="erp-form-label">Target Module *</label>
+            <SearchableSelect
+              options={STATUS_MODULES.map((m) => ({ value: m.key, label: m.label }))}
+              value={formData.module_key}
+              onChange={(val) => setFormData({ ...formData, module_key: val })}
+              disabled={Boolean(editingStatus)}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Tenant Scope</label>
+            <SearchableSelect
+              options={
+                isSuperAdmin
+                  ? [
+                      { value: 'GLOBAL', label: 'Global Default (All Institutions)' },
+                      ...(activeTenantId
+                        ? [{ value: activeTenantId, label: `Only ${activeInstitution?.name}` }]
+                        : []),
+                    ]
+                  : [{ value: activeTenantId, label: `${activeInstitution?.name} (Custom)` }]
+              }
+              value={formData.tenant_id}
+              onChange={(val) => setFormData({ ...formData, tenant_id: val })}
+              disabled={Boolean(editingStatus) || !isSuperAdmin}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Status Label *</label>
+            <input
+              className="erp-form-input"
+              required
+              value={formData.label}
+              onChange={(e) => setFormData({ ...formData, label: e.target.value })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Status Code *</label>
+            <input
+              className="erp-form-input"
+              required
+              value={formData.status_code}
+              onChange={(e) => setFormData({ ...formData, status_code: e.target.value })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Badge Color *</label>
+            <SearchableSelect
+              options={STATUS_COLORS}
+              value={formData.color}
+              onChange={(val) => setFormData({ ...formData, color: val })}
+            />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Sort Order</label>
+            <input
+              type="number"
+              className="erp-form-input"
+              value={formData.sort_order}
+              onChange={(e) => setFormData({ ...formData, sort_order: Number(e.target.value) })}
+            />
+          </div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -273,87 +357,6 @@ export default function MasterStatusesModule() {
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
       />
-
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={editingStatus ? 'Edit Master Status' : 'Add Custom Master Status'}
-        wide
-      >
-        <form id="status-form" onSubmit={handleSave} className="erp-form-grid">
-          <div className="erp-form-group">
-            <label className="erp-form-label">Target Module *</label>
-            <SearchableSelect
-              options={STATUS_MODULES.map((m) => ({ value: m.key, label: m.label }))}
-              value={formData.module_key}
-              onChange={(val) => setFormData({ ...formData, module_key: val })}
-              disabled={Boolean(editingStatus)}
-            />
-          </div>
-          <div className="erp-form-group">
-            <label className="erp-form-label">Tenant Scope</label>
-            <SearchableSelect
-              options={
-                isSuperAdmin
-                  ? [
-                      { value: 'GLOBAL', label: 'Global Default (All Institutions)' },
-                      ...(activeTenantId
-                        ? [{ value: activeTenantId, label: `Only ${activeInstitution?.name}` }]
-                        : []),
-                    ]
-                  : [{ value: activeTenantId, label: `${activeInstitution?.name} (Custom)` }]
-              }
-              value={formData.tenant_id}
-              onChange={(val) => setFormData({ ...formData, tenant_id: val })}
-              disabled={Boolean(editingStatus) || !isSuperAdmin}
-            />
-          </div>
-          <div className="erp-form-group">
-            <label className="erp-form-label">Status Label *</label>
-            <input
-              className="erp-form-input"
-              required
-              value={formData.label}
-              onChange={(e) => setFormData({ ...formData, label: e.target.value })}
-            />
-          </div>
-          <div className="erp-form-group">
-            <label className="erp-form-label">Status Code *</label>
-            <input
-              className="erp-form-input"
-              required
-              value={formData.status_code}
-              onChange={(e) => setFormData({ ...formData, status_code: e.target.value })}
-            />
-          </div>
-          <div className="erp-form-group">
-            <label className="erp-form-label">Badge Color *</label>
-            <SearchableSelect
-              options={STATUS_COLORS}
-              value={formData.color}
-              onChange={(val) => setFormData({ ...formData, color: val })}
-            />
-          </div>
-          <div className="erp-form-group">
-            <label className="erp-form-label">Sort Order</label>
-            <input
-              type="number"
-              className="erp-form-input"
-              value={formData.sort_order}
-              onChange={(e) => setFormData({ ...formData, sort_order: Number(e.target.value) })}
-            />
-          </div>
-        </form>
-
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setIsModalOpen(false)}>
-            Cancel
-          </button>
-          <button type="submit" form="status-form" className="erp-btn-primary">
-            Save Status
-          </button>
-        </div>
-      </Modal>
     </div>
   );
 }

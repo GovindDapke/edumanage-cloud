@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, Plus } from 'lucide-react';
+import { ArrowLeft, Calendar, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import { showSuccess } from '../utils/swal';
@@ -12,12 +11,12 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 export default function TimetableModule() {
   const { activeTenantId, activeInstitution, programs, divisions, subjects, timetable, setTimetable, hasPermission } = useApp();
 
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({ program_id: '', division_id: '', day: 'Monday', time_slot: '11:30 - 12:20', subject_id: '', teacher_name: '', room: 'Room 101' });
 
   const canEdit = hasPermission('timetable', 'create') || hasPermission('timetable', 'edit');
@@ -43,15 +42,43 @@ export default function TimetableModule() {
     const prog = tenantPrograms[0]?.id || '';
     const div = tenantDivisions.find((d) => d.program_id === prog)?.id || '';
     setForm({ program_id: prog, division_id: div, day: 'Monday', time_slot: '11:30 - 12:20', subject_id: tenantSubjects[0]?.id || '', teacher_name: 'Prof. Rajesh Kulkarni', room: 'Room 201' });
-    setIsOpen(true);
+    setViewMode('FORM');
   };
 
   const handleSave = (e) => {
     e.preventDefault();
     setTimetable((prev) => [{ ...form, id: `TT-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
     showSuccess('Timetable Slot Added');
-    setIsOpen(false);
+    setViewMode('LIST');
   };
+
+  if (viewMode === 'FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Timetable
+            </button>
+            <h2 className="erp-card-title">Add Timetable Lecture Slot</h2>
+          </div>
+          <button type="submit" form="tt-form" className="erp-btn-primary">
+            <Save size={15} /> Save Slot
+          </button>
+        </div>
+
+        <form id="tt-form" onSubmit={handleSave} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={form.program_id} onChange={(val) => { const div = tenantDivisions.find((d) => d.program_id === val)?.id || ''; setForm({ ...form, program_id: val, division_id: div }); }} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.division_label || 'Section'} *</label><SearchableSelect options={tenantDivisions.filter((d) => d.program_id === form.program_id).map((d) => ({ value: d.id, label: d.name }))} value={form.division_id} onChange={(val) => setForm({ ...form, division_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Day *</label><SearchableSelect options={DAYS.map((d) => ({ value: d, label: d }))} value={form.day} onChange={(val) => setForm({ ...form, day: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Time Slot *</label><input className="erp-form-input" required value={form.time_slot} onChange={(e) => setForm({ ...form, time_slot: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Subject *</label><SearchableSelect options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))} value={form.subject_id} onChange={(val) => setForm({ ...form, subject_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Faculty Name *</label><input className="erp-form-input" required value={form.teacher_name} onChange={(e) => setForm({ ...form, teacher_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Room / Lab</label><input className="erp-form-input" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -111,22 +138,6 @@ export default function TimetableModule() {
       </div>
 
       <Pagination currentPage={safePage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-
-      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Add Timetable Slot" wide>
-        <form id="tt-form" onSubmit={handleSave} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={form.program_id} onChange={(val) => { const div = tenantDivisions.find((d) => d.program_id === val)?.id || ''; setForm({ ...form, program_id: val, division_id: div }); }} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.division_label || 'Section'} *</label><SearchableSelect options={tenantDivisions.filter((d) => d.program_id === form.program_id).map((d) => ({ value: d.id, label: d.name }))} value={form.division_id} onChange={(val) => setForm({ ...form, division_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Day *</label><SearchableSelect options={DAYS.map((d) => ({ value: d, label: d }))} value={form.day} onChange={(val) => setForm({ ...form, day: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Time Slot *</label><input className="erp-form-input" required value={form.time_slot} onChange={(e) => setForm({ ...form, time_slot: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Subject *</label><SearchableSelect options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))} value={form.subject_id} onChange={(val) => setForm({ ...form, subject_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Faculty Name *</label><input className="erp-form-input" required value={form.teacher_name} onChange={(e) => setForm({ ...form, teacher_name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Room / Lab</label><input className="erp-form-input" value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setIsOpen(false)}>Cancel</button>
-          <button type="submit" form="tt-form" className="erp-btn-primary"><Plus size={14} /> Add Slot</button>
-        </div>
-      </Modal>
     </div>
   );
 }

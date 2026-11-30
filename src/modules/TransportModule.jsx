@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Bus, Edit3, Plus } from 'lucide-react';
+import { ArrowLeft, Bus, Edit3, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
@@ -24,17 +23,16 @@ export default function TransportModule({ selectedChildId }) {
   const canManage = hasPermission('transport', 'create') || hasPermission('transport', 'edit');
   const isStudentOrParent = ['STUDENT', 'PARENT'].includes(currentUser?.role);
   const [subTab, setSubTab] = useState(isStudentOrParent ? 'allocations' : 'routes');
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ROUTE_FORM' | 'ALLOC_FORM'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [routeModal, setRouteModal] = useState(false);
   const [editingRoute, setEditingRoute] = useState(null);
   const [routeForm, setRouteForm] = useState({});
-
-  const [allocModal, setAllocModal] = useState(false);
   const [allocForm, setAllocForm] = useState({});
+
   const transportStatuses = getStatusOptions(activeTenantId, 'TRANSPORT', true);
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantRoutes = busRoutes.filter((r) => r.tenant_id === activeTenantId);
@@ -79,13 +77,13 @@ export default function TransportModule({ selectedChildId }) {
   const openAddRoute = () => {
     setEditingRoute(null);
     setRouteForm({ route_code: '', route_name: '', bus_number: '', driver_name: '', driver_phone: '', stops: '', capacity: 40, monthly_fee: 1800, is_active: true });
-    setRouteModal(true);
+    setViewMode('ROUTE_FORM');
   };
 
   const openEditRoute = (r) => {
     setEditingRoute(r);
     setRouteForm({ ...r });
-    setRouteModal(true);
+    setViewMode('ROUTE_FORM');
   };
 
   const saveRoute = (e) => {
@@ -97,7 +95,7 @@ export default function TransportModule({ selectedChildId }) {
       setBusRoutes((prev) => [{ ...routeForm, id: `BUS-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
       showSuccess('Bus Route Created');
     }
-    setRouteModal(false);
+    setViewMode('LIST');
   };
 
   const openAddAllocation = () => {
@@ -108,20 +106,74 @@ export default function TransportModule({ selectedChildId }) {
       pickup_time: '07:45 AM',
       status_code: transportStatuses[0]?.value || 'ACTIVE_PASS',
     });
-    setAllocModal(true);
+    setViewMode('ALLOC_FORM');
   };
 
   const saveAllocation = (e) => {
     e.preventDefault();
     setBusAllocations((prev) => [{ ...allocForm, id: `BA-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
     showSuccess('Student Bus Pass Assigned');
-    setAllocModal(false);
+    setViewMode('LIST');
   };
 
   const updatePassStatus = (id, statusCode) => {
     setBusAllocations((prev) => prev.map((a) => (a.id === id ? { ...a, status_code: statusCode } : a)));
     showToast('Bus pass status updated');
   };
+
+  if (viewMode === 'ROUTE_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Routes
+            </button>
+            <h2 className="erp-card-title">{editingRoute ? `Edit Bus Route — ${editingRoute.route_name}` : 'Add Bus Route'}</h2>
+          </div>
+          <button type="submit" form="route-form" className="erp-btn-primary">
+            <Save size={15} /> Save Route
+          </button>
+        </div>
+
+        <form id="route-form" onSubmit={saveRoute} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Route Code *</label><input className="erp-form-input" required value={routeForm.route_code || ''} onChange={(e) => setRouteForm({ ...routeForm, route_code: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Route Name *</label><input className="erp-form-input" required value={routeForm.route_name || ''} onChange={(e) => setRouteForm({ ...routeForm, route_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Bus Registration No *</label><input className="erp-form-input" required value={routeForm.bus_number || ''} onChange={(e) => setRouteForm({ ...routeForm, bus_number: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Driver Name *</label><input className="erp-form-input" required value={routeForm.driver_name || ''} onChange={(e) => setRouteForm({ ...routeForm, driver_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Driver Phone</label><input className="erp-form-input" value={routeForm.driver_phone || ''} onChange={(e) => setRouteForm({ ...routeForm, driver_phone: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Monthly Bus Fee (₹)</label><input type="number" className="erp-form-input" value={routeForm.monthly_fee || 1800} onChange={(e) => setRouteForm({ ...routeForm, monthly_fee: Number(e.target.value) })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Stops Covered *</label><input className="erp-form-input" required value={routeForm.stops || ''} onChange={(e) => setRouteForm({ ...routeForm, stops: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'ALLOC_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Bus Passes
+            </button>
+            <h2 className="erp-card-title">Assign Student Bus Pass</h2>
+          </div>
+          <button type="submit" form="alloc-form" className="erp-btn-primary">
+            <Save size={15} /> Assign Bus Pass
+          </button>
+        </div>
+
+        <form id="alloc-form" onSubmit={saveAllocation} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={allocForm.student_id || ''} onChange={(val) => setAllocForm({ ...allocForm, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Bus Route *</label><SearchableSelect options={tenantRoutes.map((r) => ({ value: r.id, label: r.route_name, sublabel: r.bus_number }))} value={allocForm.route_id || ''} onChange={(val) => setAllocForm({ ...allocForm, route_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Pickup Stop *</label><input className="erp-form-input" required value={allocForm.pickup_stop || ''} onChange={(e) => setAllocForm({ ...allocForm, pickup_stop: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Pickup Time</label><input className="erp-form-input" value={allocForm.pickup_time || ''} onChange={(e) => setAllocForm({ ...allocForm, pickup_time: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Pass Status (Master)</label><SearchableSelect options={transportStatuses} value={allocForm.status_code || ''} onChange={(val) => setAllocForm({ ...allocForm, status_code: val })} /></div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -226,36 +278,6 @@ export default function TransportModule({ selectedChildId }) {
       </div>
 
       <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-
-      <Modal isOpen={routeModal} onClose={() => setRouteModal(false)} title={editingRoute ? 'Edit Bus Route' : 'Add Bus Route'} wide>
-        <form id="route-form" onSubmit={saveRoute} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Route Code *</label><input className="erp-form-input" required value={routeForm.route_code || ''} onChange={(e) => setRouteForm({ ...routeForm, route_code: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Route Name *</label><input className="erp-form-input" required value={routeForm.route_name || ''} onChange={(e) => setRouteForm({ ...routeForm, route_name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Bus Registration No *</label><input className="erp-form-input" required value={routeForm.bus_number || ''} onChange={(e) => setRouteForm({ ...routeForm, bus_number: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Driver Name *</label><input className="erp-form-input" required value={routeForm.driver_name || ''} onChange={(e) => setRouteForm({ ...routeForm, driver_name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Driver Phone</label><input className="erp-form-input" value={routeForm.driver_phone || ''} onChange={(e) => setRouteForm({ ...routeForm, driver_phone: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Monthly Bus Fee (₹)</label><input type="number" className="erp-form-input" value={routeForm.monthly_fee || 1800} onChange={(e) => setRouteForm({ ...routeForm, monthly_fee: Number(e.target.value) })} /></div>
-          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Stops Covered *</label><input className="erp-form-input" required value={routeForm.stops || ''} onChange={(e) => setRouteForm({ ...routeForm, stops: e.target.value })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setRouteModal(false)}>Cancel</button>
-          <button type="submit" form="route-form" className="erp-btn-primary">Save Route</button>
-        </div>
-      </Modal>
-
-      <Modal isOpen={allocModal} onClose={() => setAllocModal(false)} title="Assign Student Bus Pass" wide>
-        <form id="alloc-form" onSubmit={saveAllocation} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={allocForm.student_id || ''} onChange={(val) => setAllocForm({ ...allocForm, student_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Bus Route *</label><SearchableSelect options={tenantRoutes.map((r) => ({ value: r.id, label: r.route_name, sublabel: r.bus_number }))} value={allocForm.route_id || ''} onChange={(val) => setAllocForm({ ...allocForm, route_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Pickup Stop *</label><input className="erp-form-input" required value={allocForm.pickup_stop || ''} onChange={(e) => setAllocForm({ ...allocForm, pickup_stop: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Pickup Time</label><input className="erp-form-input" value={allocForm.pickup_time || ''} onChange={(e) => setAllocForm({ ...allocForm, pickup_time: e.target.value })} /></div>
-          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Pass Status (Master)</label><SearchableSelect options={transportStatuses} value={allocForm.status_code || ''} onChange={(val) => setAllocForm({ ...allocForm, status_code: val })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setAllocModal(false)}>Cancel</button>
-          <button type="submit" form="alloc-form" className="erp-btn-primary"><Plus size={14} /> Assign Bus Pass</button>
-        </div>
-      </Modal>
     </div>
   );
 }

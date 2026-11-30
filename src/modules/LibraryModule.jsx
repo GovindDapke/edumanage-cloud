@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { BookMarked, Edit3, Plus, RotateCcw } from 'lucide-react';
+import { ArrowLeft, BookMarked, Edit3, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
-import Modal from '../components/common/Modal';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
@@ -24,17 +23,16 @@ export default function LibraryModule({ selectedChildId }) {
   const canManage = hasPermission('library', 'create') || hasPermission('library', 'edit');
   const isStudentOrParent = ['STUDENT', 'PARENT'].includes(currentUser?.role);
   const [subTab, setSubTab] = useState(isStudentOrParent ? 'issues' : 'books');
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'BOOK_FORM' | 'ISSUE_FORM'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [bookModal, setBookModal] = useState(false);
   const [editingBook, setEditingBook] = useState(null);
   const [bookForm, setBookForm] = useState({});
-
-  const [issueModal, setIssueModal] = useState(false);
   const [issueForm, setIssueForm] = useState({});
+
   const libraryStatuses = getStatusOptions(activeTenantId, 'LIBRARY', true);
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantBooks = libraryBooks.filter((b) => b.tenant_id === activeTenantId);
@@ -75,13 +73,13 @@ export default function LibraryModule({ selectedChildId }) {
   const openAddBook = () => {
     setEditingBook(null);
     setBookForm({ isbn: '', title: '', author: '', category: 'Textbooks', total_copies: 10, available_copies: 10, shelf: 'Rack A-01' });
-    setBookModal(true);
+    setViewMode('BOOK_FORM');
   };
 
   const openEditBook = (b) => {
     setEditingBook(b);
     setBookForm({ ...b });
-    setBookModal(true);
+    setViewMode('BOOK_FORM');
   };
 
   const saveBook = (e) => {
@@ -93,19 +91,19 @@ export default function LibraryModule({ selectedChildId }) {
       setLibraryBooks((prev) => [{ ...bookForm, id: `BK-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
       showSuccess('Book Added to Catalog');
     }
-    setBookModal(false);
+    setViewMode('LIST');
   };
 
   const openIssueBook = () => {
     setIssueForm({
       book_id: tenantBooks[0]?.id || '',
       student_id: tenantStudents[0]?.id || '',
-      issue_date: '2026-11-27',
-      due_date: '2026-12-11',
+      issue_date: new Date().toISOString().slice(0, 10),
+      due_date: '2026-12-14',
       fine_amount: 0,
       status_code: libraryStatuses[0]?.value || 'ISSUED',
     });
-    setIssueModal(true);
+    setViewMode('ISSUE_FORM');
   };
 
   const saveIssue = (e) => {
@@ -117,7 +115,7 @@ export default function LibraryModule({ selectedChildId }) {
       )
     );
     showSuccess('Book Issued');
-    setIssueModal(false);
+    setViewMode('LIST');
   };
 
   const markReturned = (issue) => {
@@ -135,6 +133,59 @@ export default function LibraryModule({ selectedChildId }) {
     );
     showToast('Book marked returned');
   };
+
+  if (viewMode === 'BOOK_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Catalog
+            </button>
+            <h2 className="erp-card-title">{editingBook ? `Edit Book — ${editingBook.title}` : 'Add Library Book'}</h2>
+          </div>
+          <button type="submit" form="book-form" className="erp-btn-primary">
+            <Save size={15} /> Save Book
+          </button>
+        </div>
+
+        <form id="book-form" onSubmit={saveBook} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">ISBN *</label><input className="erp-form-input" required value={bookForm.isbn || ''} onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Title *</label><input className="erp-form-input" required value={bookForm.title || ''} onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Author *</label><input className="erp-form-input" required value={bookForm.author || ''} onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Category</label><input className="erp-form-input" value={bookForm.category || ''} onChange={(e) => setBookForm({ ...bookForm, category: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Total Copies</label><input type="number" className="erp-form-input" value={bookForm.total_copies || 1} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value), available_copies: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Shelf / Rack</label><input className="erp-form-input" value={bookForm.shelf || ''} onChange={(e) => setBookForm({ ...bookForm, shelf: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'ISSUE_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Register
+            </button>
+            <h2 className="erp-card-title">Issue Book to Student</h2>
+          </div>
+          <button type="submit" form="issue-form" className="erp-btn-primary">
+            <Save size={15} /> Issue Book
+          </button>
+        </div>
+
+        <form id="issue-form" onSubmit={saveIssue} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Book *</label><SearchableSelect options={tenantBooks.map((b) => ({ value: b.id, label: b.title, sublabel: `${b.available_copies} avail` }))} value={issueForm.book_id || ''} onChange={(val) => setIssueForm({ ...issueForm, book_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={issueForm.student_id || ''} onChange={(val) => setIssueForm({ ...issueForm, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Issue Date *</label><input type="date" className="erp-form-input" required value={issueForm.issue_date || ''} onChange={(e) => setIssueForm({ ...issueForm, issue_date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Due Date *</label><input type="date" className="erp-form-input" required value={issueForm.due_date || ''} onChange={(e) => setIssueForm({ ...issueForm, due_date: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={libraryStatuses} value={issueForm.status_code || ''} onChange={(val) => setIssueForm({ ...issueForm, status_code: val })} /></div>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="erp-card">
@@ -245,35 +296,6 @@ export default function LibraryModule({ selectedChildId }) {
       </div>
 
       <Pagination currentPage={safePage} totalItems={activeList.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
-
-      <Modal isOpen={bookModal} onClose={() => setBookModal(false)} title={editingBook ? 'Edit Book' : 'Add Library Book'} wide>
-        <form id="book-form" onSubmit={saveBook} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">ISBN *</label><input className="erp-form-input" required value={bookForm.isbn || ''} onChange={(e) => setBookForm({ ...bookForm, isbn: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Title *</label><input className="erp-form-input" required value={bookForm.title || ''} onChange={(e) => setBookForm({ ...bookForm, title: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Author *</label><input className="erp-form-input" required value={bookForm.author || ''} onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Category</label><input className="erp-form-input" value={bookForm.category || ''} onChange={(e) => setBookForm({ ...bookForm, category: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Total Copies</label><input type="number" className="erp-form-input" value={bookForm.total_copies || 1} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value), available_copies: Number(e.target.value) })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Shelf / Rack</label><input className="erp-form-input" value={bookForm.shelf || ''} onChange={(e) => setBookForm({ ...bookForm, shelf: e.target.value })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setBookModal(false)}>Cancel</button>
-          <button type="submit" form="book-form" className="erp-btn-primary">Save Book</button>
-        </div>
-      </Modal>
-
-      <Modal isOpen={issueModal} onClose={() => setIssueModal(false)} title="Issue Book to Student" wide>
-        <form id="issue-form" onSubmit={saveIssue} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Book *</label><SearchableSelect options={tenantBooks.map((b) => ({ value: b.id, label: b.title, sublabel: `${b.available_copies} avail` }))} value={issueForm.book_id || ''} onChange={(val) => setIssueForm({ ...issueForm, book_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={issueForm.student_id || ''} onChange={(val) => setIssueForm({ ...issueForm, student_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Issue Date *</label><input type="date" className="erp-form-input" required value={issueForm.issue_date || ''} onChange={(e) => setIssueForm({ ...issueForm, issue_date: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Due Date *</label><input type="date" className="erp-form-input" required value={issueForm.due_date || ''} onChange={(e) => setIssueForm({ ...issueForm, due_date: e.target.value })} /></div>
-          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={libraryStatuses} value={issueForm.status_code || ''} onChange={(val) => setIssueForm({ ...issueForm, status_code: val })} /></div>
-        </form>
-        <div className="erp-modal-actions">
-          <button type="button" className="erp-btn-secondary" onClick={() => setIssueModal(false)}>Cancel</button>
-          <button type="submit" form="issue-form" className="erp-btn-primary"><Plus size={14} /> Issue Book</button>
-        </div>
-      </Modal>
     </div>
   );
 }
