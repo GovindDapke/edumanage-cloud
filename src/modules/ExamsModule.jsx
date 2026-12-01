@@ -439,7 +439,7 @@ export default function ExamsModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Exams
             </button>
-            <h2 className="erp-card-title">Examination Admit Card / Hall Ticket</h2>
+            <h2 className="erp-card-title">Examination Admit Card</h2>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {!['STUDENT', 'PARENT'].includes(currentUser?.role) && (
@@ -564,7 +564,7 @@ export default function ExamsModule({ selectedChildId }) {
             )}
             <div style={{ minWidth: 210 }}>
               <SearchableSelect
-                options={[{ value: '', label: 'All Exam Terms (Monthly / Sem / Yearly)' }, ...EXAM_TYPES]}
+                options={[{ value: '', label: 'All Exam Types' }, ...EXAM_TYPES]}
                 value={reportExamType}
                 onChange={setReportExamType}
               />

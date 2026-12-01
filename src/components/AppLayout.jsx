@@ -85,7 +85,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
             { id: 'super_institutions', label: 'All Institutions', icon: Building2 },
             { id: 'super_schools', label: 'Schools List', icon: GraduationCap },
             { id: 'super_colleges', label: 'Colleges List', icon: BookOpen },
-            { id: 'super_blocked', label: 'Blocked / Deactivated', icon: ShieldCheck },
+            { id: 'super_blocked', label: 'Blocked List', icon: ShieldCheck },
           ],
         },
         {
@@ -99,7 +99,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
             { id: 'master_years', label: 'Academic Years', icon: Calendar },
             { id: 'master_roles', label: 'Roles', icon: ShieldCheck },
             { id: 'master_statuses', label: 'Statuses', icon: Sliders },
-            { id: 'institution_setup', label: 'School / College Setup', icon: Settings },
+            { id: 'institution_setup', label: 'Institution Setup', icon: Settings },
           ],
         },
         {
@@ -177,7 +177,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           hasPermission('master_years', 'view') && { id: 'master_years', label: 'Academic Years', icon: Calendar },
           hasPermission('master_roles', 'view') && { id: 'master_roles', label: 'Roles', icon: ShieldCheck },
           hasPermission('master_statuses', 'view') && { id: 'master_statuses', label: 'Statuses', icon: Sliders },
-          hasPermission('master_setup', 'view') && { id: 'institution_setup', label: 'School / College Setup', icon: Settings },
+          hasPermission('master_setup', 'view') && { id: 'institution_setup', label: 'Institution Setup', icon: Settings },
         ].filter(Boolean),
       },
     ].filter((c) => c && (c.id === 'dashboard' || c.items.length > 0 || !c.id.endsWith('_cat')));
@@ -614,7 +614,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
                           <div>
                             <div style={{ fontSize: 12.5, fontWeight: 600 }}>{inst.name}</div>
                             <div style={{ fontSize: 10.5, color: '#64748b' }}>
-                              {inst.institution_type} • {inst.is_active ? 'Active' : 'Deactivated'}
+                              {inst.institution_type} • {inst.is_active ? 'Active' : 'Blocked'}
                             </div>
                           </div>
                           {inst.id === activeTenantId && (

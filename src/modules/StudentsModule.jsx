@@ -62,8 +62,8 @@ export default function StudentsModule() {
   const [importFileName, setImportFileName] = useState('');
   const [importPreview, setImportPreview] = useState([]);
 
-  const programLabel = activeInstitution?.program_label || 'Class / Course';
-  const divisionLabel = activeInstitution?.division_label || 'Section / Semester';
+  const programLabel = activeInstitution?.program_label || 'Class';
+  const divisionLabel = activeInstitution?.division_label || 'Section';
 
   const tenantPrograms = useMemo(() => programs.filter((p) => p.tenant_id === activeTenantId && p.is_active), [programs, activeTenantId]);
   const tenantDivisions = useMemo(() => divisions.filter((d) => d.tenant_id === activeTenantId && d.is_active), [divisions, activeTenantId]);

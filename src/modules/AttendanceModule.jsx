@@ -602,7 +602,7 @@ export default function AttendanceModule({ selectedChildId }) {
       <div className="modern-kpi-grid" style={{ marginBottom: 16 }}>
         <div className="modern-kpi-card"><div className="kpi-title-text">Filtered Records</div><div className="kpi-value-text">{filtered.length}</div></div>
         <div className="modern-kpi-card"><div className="kpi-title-text">Present Logs</div><div className="kpi-value-text" style={{ color: '#059669' }}>{presentTotal}</div></div>
-        <div className="modern-kpi-card"><div className="kpi-title-text">Absent / Late / Other</div><div className="kpi-value-text" style={{ color: '#ef4444' }}>{absentTotal}</div></div>
+        <div className="modern-kpi-card"><div className="kpi-title-text">Absent &amp; Late</div><div className="kpi-value-text" style={{ color: '#ef4444' }}>{absentTotal}</div></div>
         <div className="modern-kpi-card"><div className="kpi-title-text">WhatsApp Alerts</div><div className="kpi-value-text" style={{ color: '#0284c7' }}>{waTotal}</div></div>
       </div>
 

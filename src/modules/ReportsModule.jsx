@@ -117,7 +117,7 @@ export default function ReportsModule() {
         { header: activeInstitution?.program_label || 'Class', get: (r) => getProgramName(r.stu.program_id) },
         { header: 'Total Days', key: 'total' },
         { header: 'Present Days', key: 'present' },
-        { header: 'Absent / Other', key: 'absent' },
+        { header: 'Absent & Late', key: 'absent' },
         { header: 'Attendance %', get: (r) => `${r.pct}%` },
       ],
       rows: attendancePerStudent,

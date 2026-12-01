@@ -10,7 +10,7 @@ const DEMO_USERS = [
   { id: 'USR-ABC-TCH2', label: 'Teacher 2 (No Registration)', email: 'sneha.j@abcpublicschool.edu' },
   { id: 'USR-ABC-STU1', label: 'Student Portal (Aarav)', email: 'aarav.sharma@abcpublicschool.edu' },
   { id: 'USR-ABC-PAR1', label: 'Parent Portal (2 Children)', email: 'ramesh.sharma@gmail.com' },
-  { id: 'USR-SUN-ADM', label: 'Sunrise Academy (Deactivated Test)', email: 'principal@sunriseacademy.edu' },
+  { id: 'USR-SUN-ADM', label: 'Sunrise Academy (Blocked Test)', email: 'principal@sunriseacademy.edu' },
 ];
 
 export default function Login() {

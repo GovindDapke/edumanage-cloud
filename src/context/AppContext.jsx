@@ -28,7 +28,7 @@ import {
   INITIAL_SPORTS_PARTICIPATIONS,
 } from '../data/extraSeedData';
 
-const STORAGE_PREFIX = 'edumanage_v3_';
+const STORAGE_PREFIX = 'edumanage_v4_';
 
 function usePersistedState(key, initialValue) {
   const [state, setState] = useState(() => {
@@ -140,7 +140,7 @@ export function AppProvider({ children }) {
       if (!inst || !inst.is_active || inst.status_code === 'SUSPENDED') {
         return {
           ok: false,
-          message: `Access Blocked: "${inst?.name || 'This institution'}" has been deactivated by the Super Admin.`,
+          message: `Access Blocked: "${inst?.name || 'This institution'}" has been blocked by the Super Admin.`,
         };
       }
     }

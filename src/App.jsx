@@ -126,10 +126,10 @@ function PortalRouter() {
         <div className="matching-login-card" style={{ textAlign: 'center' }}>
           <div className="matching-inline-error">
             <span className="matching-inline-error-icon">✕</span>
-            <span>Institution Deactivated by Super Admin</span>
+            <span>Institution Blocked by Super Admin</span>
           </div>
           <p style={{ color: '#64748b', fontSize: 13.5, marginBottom: 20 }}>
-            Access and visibility for this school/college have been suspended by the Super Admin.
+            Access for this institution has been blocked by the Super Admin.
           </p>
           <button type="button" className="matching-signin-btn" onClick={logout}>
             Return to Login
@@ -175,7 +175,7 @@ function PortalRouter() {
       case 'master_years':
         return hasPermission('master_years', 'view') ? <AcademicMastersModule initialSubTab="years" /> : deniedCard('Master: Academic Years');
       case 'institution_setup':
-        return hasPermission('master_setup', 'view') ? <AcademicMastersModule initialSubTab="config" /> : deniedCard('Master: School / College Setup');
+        return hasPermission('master_setup', 'view') ? <AcademicMastersModule initialSubTab="config" /> : deniedCard('Master: Institution Setup');
       case 'users':
         return hasPermission('users', 'view') ? <UsersModule /> : deniedCard('Users Management');
       case 'students':

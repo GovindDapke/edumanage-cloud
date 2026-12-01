@@ -427,7 +427,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
         )}
         {hasPermission('master_setup', 'view') && (
           <button type="button" className={`erp-tab-btn ${subTab === 'config' ? 'active' : ''}`} onClick={() => setSubTab('config')}>
-            School / College Setup
+            Institution Setup
           </button>
         )}
       </div>

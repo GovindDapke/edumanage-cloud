@@ -128,7 +128,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
                 ...item,
                 ...formData,
                 is_active: derivedActive,
-                program_label: isSchool ? 'Class' : 'Course / Degree',
+                program_label: isSchool ? 'Class' : 'Course',
                 division_label: isSchool ? 'Section' : 'Semester',
               }
             : item
@@ -142,7 +142,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
           ...formData,
           id: newId,
           is_active: derivedActive,
-          program_label: isSchool ? 'Class' : 'Course / Degree',
+          program_label: isSchool ? 'Class' : 'Course',
           division_label: isSchool ? 'Section' : 'Semester',
           enabled_modules: ALL_MODULES.map((m) => m.key),
           created_at: new Date().toISOString().slice(0, 10),
@@ -157,11 +157,11 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
   const toggleInstitutionActive = async (inst) => {
     const willActivate = !inst.is_active;
     const ok = await confirmAction({
-      title: willActivate ? `Activate ${inst.name}?` : `Deactivate ${inst.name}?`,
+      title: willActivate ? `Activate ${inst.name}?` : `Block ${inst.name}?`,
       text: willActivate
         ? 'Users from this institution will regain login access and visibility.'
-        : 'Once deactivated, ALL users of this institution are blocked from signing in and hidden from active tenant views.',
-      confirmButtonText: willActivate ? 'Yes, Activate' : 'Yes, Deactivate',
+        : 'Once blocked, all users of this institution cannot sign in and stay hidden from active views.',
+      confirmButtonText: willActivate ? 'Yes, Activate' : 'Yes, Block',
       confirmButtonColor: willActivate ? '#10b981' : '#ef4444',
     });
     if (!ok) return;
@@ -174,9 +174,9 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
       )
     );
     showToast(
-      willActivate ? `${inst.name} Activated` : `${inst.name} Deactivated`,
+      willActivate ? `${inst.name} Activated` : `${inst.name} Blocked`,
       willActivate ? 'success' : 'warning',
-      'Super Admin tenant state updated'
+      'Super Admin institution status updated'
     );
   };
 
@@ -320,14 +320,14 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
               </div>
             </div>
 
-            <div className="modern-kpi-card" onClick={() => onNavigateTab('super_institutions')}>
+            <div className="modern-kpi-card" onClick={() => onNavigateTab('super_blocked')}>
               <div className="kpi-card-top">
-                <span className="kpi-title-text">Deactivated</span>
-                <span className="kpi-trend-pill warning">Blocked</span>
+                <span className="kpi-title-text">Blocked</span>
+                <span className="kpi-trend-pill warning">Restricted</span>
               </div>
               <div className="kpi-value-text" style={{ color: '#ef4444' }}>{deactivatedCount}</div>
               <div className="kpi-card-bottom">
-                <span className="kpi-bottom-desc">Login &amp; visibility blocked</span>
+                <span className="kpi-bottom-desc">Login access disabled</span>
               </div>
             </div>
 
@@ -364,7 +364,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
             segments={[
               { label: 'Active Schools', value: activeSchools, color: '#0284c7' },
               { label: 'Active Colleges', value: activeColleges, color: '#10b981' },
-              { label: 'Suspended / Deactivated', value: deactivatedCount, color: '#ef4444' },
+              { label: 'Blocked', value: deactivatedCount, color: '#ef4444' },
             ]}
           />
         </div>
@@ -438,8 +438,8 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
       : mode === 'colleges'
       ? 'Colleges List & Status Control'
       : mode === 'blocked'
-      ? 'Blocked / Deactivated Institutions'
-      : 'All Schools & Colleges Registry';
+      ? 'Blocked Institutions'
+      : 'All Institutions Registry';
 
   return (
     <div className="erp-card">
@@ -461,7 +461,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
           Colleges List ({collegeCount})
         </button>
         <button type="button" className={`erp-tab-btn ${mode === 'blocked' ? 'active' : ''}`} onClick={() => onNavigateTab && onNavigateTab('super_blocked')}>
-          Blocked / Deactivated ({deactivatedCount})
+          Blocked List ({deactivatedCount})
         </button>
       </div>
 
@@ -531,7 +531,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
                         <button
                           type="button"
                           className={inst.is_active ? 'erp-btn-danger erp-btn-sm' : 'erp-btn-primary erp-btn-sm'}
-                          title={inst.is_active ? 'Block / Deactivate Institution' : 'Activate Institution'}
+                          title={inst.is_active ? 'Block Institution' : 'Activate Institution'}
                           onClick={() => toggleInstitutionActive(inst)}
                         >
                           <Power size={13} /> {inst.is_active ? 'Block' : 'Activate'}

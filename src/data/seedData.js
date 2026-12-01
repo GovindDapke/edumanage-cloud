@@ -16,16 +16,16 @@ export const ALL_MODULES = [
 ];
 
 export const STATUS_MODULES = [
-  { key: 'INSTITUTION', label: 'Institution / Tenant Status' },
+  { key: 'INSTITUTION', label: 'Institution Status' },
   { key: 'USER', label: 'Staff & User Account Status' },
   { key: 'STUDENT', label: 'Student Lifecycle Status' },
   { key: 'ADMISSION', label: 'Admission Status' },
   { key: 'ATTENDANCE', label: 'Attendance Status' },
   { key: 'LEAVE', label: 'Leave Request Status' },
-  { key: 'FEE', label: 'Fee / Invoice Status' },
+  { key: 'FEE', label: 'Fee Invoice Status' },
   { key: 'EXAM', label: 'Exam & Result Status' },
   { key: 'EXAM_SCHEDULE', label: 'Exam Schedule Status' },
-  { key: 'LIBRARY', label: 'Library Issue / Book Status' },
+  { key: 'LIBRARY', label: 'Library Book Status' },
   { key: 'TRANSPORT', label: 'Student Bus Pass Status' },
   { key: 'SPORTS', label: 'Sports & Activity Status' },
 ];
@@ -87,7 +87,7 @@ export const INITIAL_INSTITUTIONS = [
     max_students: 3500,
     is_active: true,
     status_code: 'ACTIVE',
-    program_label: 'Course / Degree',
+    program_label: 'Course',
     division_label: 'Semester',
     enabled_modules: [
       'academics',
@@ -135,17 +135,17 @@ export const INITIAL_MASTER_STATUSES = [
   // INSTITUTION (Global Super Admin controlled)
   { id: 'MS-1', tenant_id: 'GLOBAL', module_key: 'INSTITUTION', status_code: 'ACTIVE', label: 'Active', color: 'green', sort_order: 1, is_active: true },
   { id: 'MS-2', tenant_id: 'GLOBAL', module_key: 'INSTITUTION', status_code: 'TRIAL', label: 'Trial Mode', color: 'blue', sort_order: 2, is_active: true },
-  { id: 'MS-3', tenant_id: 'GLOBAL', module_key: 'INSTITUTION', status_code: 'SUSPENDED', label: 'Deactivated / Suspended', color: 'red', sort_order: 3, is_active: true },
+  { id: 'MS-3', tenant_id: 'GLOBAL', module_key: 'INSTITUTION', status_code: 'SUSPENDED', label: 'Blocked', color: 'red', sort_order: 3, is_active: true },
 
   // USER
   { id: 'MS-4', tenant_id: 'GLOBAL', module_key: 'USER', status_code: 'ACTIVE', label: 'Active', color: 'green', sort_order: 1, is_active: true },
-  { id: 'MS-5', tenant_id: 'GLOBAL', module_key: 'USER', status_code: 'ON_LEAVE', label: 'On Sabbatical / Leave', color: 'amber', sort_order: 2, is_active: true },
+  { id: 'MS-5', tenant_id: 'GLOBAL', module_key: 'USER', status_code: 'ON_LEAVE', label: 'On Leave', color: 'amber', sort_order: 2, is_active: true },
   { id: 'MS-6', tenant_id: 'GLOBAL', module_key: 'USER', status_code: 'INACTIVE', label: 'Inactive', color: 'red', sort_order: 3, is_active: true },
 
   // STUDENT
   { id: 'MS-7', tenant_id: 'GLOBAL', module_key: 'STUDENT', status_code: 'ACTIVE', label: 'Active Enrolled', color: 'green', sort_order: 1, is_active: true },
   { id: 'MS-8', tenant_id: 'GLOBAL', module_key: 'STUDENT', status_code: 'INACTIVE', label: 'Inactive', color: 'red', sort_order: 2, is_active: true },
-  { id: 'MS-9', tenant_id: 'GLOBAL', module_key: 'STUDENT', status_code: 'ALUMNI', label: 'Passed Out / Alumni', color: 'purple', sort_order: 3, is_active: true },
+  { id: 'MS-9', tenant_id: 'GLOBAL', module_key: 'STUDENT', status_code: 'ALUMNI', label: 'Alumni', color: 'purple', sort_order: 3, is_active: true },
 
   // ADMISSION
   { id: 'MS-10', tenant_id: 'GLOBAL', module_key: 'ADMISSION', status_code: 'CONFIRMED', label: 'Confirmed', color: 'green', sort_order: 1, is_active: true },
@@ -165,21 +165,21 @@ export const INITIAL_MASTER_STATUSES = [
   // FEE
   { id: 'MS-19', tenant_id: 'GLOBAL', module_key: 'FEE', status_code: 'PAID', label: 'Paid', color: 'green', sort_order: 1, is_active: true },
   { id: 'MS-20', tenant_id: 'GLOBAL', module_key: 'FEE', status_code: 'PARTIAL', label: 'Partially Paid', color: 'blue', sort_order: 2, is_active: true },
-  { id: 'MS-21', tenant_id: 'GLOBAL', module_key: 'FEE', status_code: 'PENDING', label: 'Due / Pending', color: 'amber', sort_order: 3, is_active: true },
+  { id: 'MS-21', tenant_id: 'GLOBAL', module_key: 'FEE', status_code: 'PENDING', label: 'Pending', color: 'amber', sort_order: 3, is_active: true },
   { id: 'MS-22', tenant_id: 'GLOBAL', module_key: 'FEE', status_code: 'OVERDUE', label: 'Overdue', color: 'red', sort_order: 4, is_active: true },
 
   // EXAM
   { id: 'MS-23', tenant_id: 'GLOBAL', module_key: 'EXAM', status_code: 'PASS', label: 'Passed', color: 'green', sort_order: 1, is_active: true },
-  { id: 'MS-24', tenant_id: 'GLOBAL', module_key: 'EXAM', status_code: 'FAIL', label: 'Needs Improvement / Fail', color: 'red', sort_order: 2, is_active: true },
+  { id: 'MS-24', tenant_id: 'GLOBAL', module_key: 'EXAM', status_code: 'FAIL', label: 'Failed', color: 'red', sort_order: 2, is_active: true },
   { id: 'MS-25', tenant_id: 'GLOBAL', module_key: 'EXAM', status_code: 'ABSENT', label: 'Exam Absent', color: 'slate', sort_order: 3, is_active: true },
 
   // Tenant-Specific Custom Statuses (demonstrates per-school customization!)
-  { id: 'MS-101', tenant_id: 'TENANT_ABC', module_key: 'STUDENT', status_code: 'TC_ISSUED', label: 'TC Issued (Transferred)', color: 'slate', sort_order: 4, is_active: true },
+  { id: 'MS-101', tenant_id: 'TENANT_ABC', module_key: 'STUDENT', status_code: 'TC_ISSUED', label: 'TC Issued', color: 'slate', sort_order: 4, is_active: true },
   { id: 'MS-102', tenant_id: 'TENANT_ABC', module_key: 'ATTENDANCE', status_code: 'HALF_DAY', label: 'Half Day', color: 'blue', sort_order: 4, is_active: true },
-  { id: 'MS-103', tenant_id: 'TENANT_ABC', module_key: 'FEE', status_code: 'SCHOLARSHIP_HOLD', label: 'Scholarship / RTE Exempt', color: 'purple', sort_order: 5, is_active: true },
+  { id: 'MS-103', tenant_id: 'TENANT_ABC', module_key: 'FEE', status_code: 'SCHOLARSHIP_HOLD', label: 'Scholarship Exempt', color: 'purple', sort_order: 5, is_active: true },
 
   { id: 'MS-201', tenant_id: 'TENANT_XYZ', module_key: 'ATTENDANCE', status_code: 'INTERNSHIP', label: 'On Industry Internship', color: 'teal', sort_order: 4, is_active: true },
-  { id: 'MS-202', tenant_id: 'TENANT_XYZ', module_key: 'EXAM', status_code: 'ATKT_BACKLOG', label: 'ATKT / Backlog', color: 'amber', sort_order: 4, is_active: true },
+  { id: 'MS-202', tenant_id: 'TENANT_XYZ', module_key: 'EXAM', status_code: 'ATKT_BACKLOG', label: 'Backlog', color: 'amber', sort_order: 4, is_active: true },
   { id: 'MS-203', tenant_id: 'TENANT_XYZ', module_key: 'EXAM', status_code: 'DISTINCTION', label: 'Distinction (75%+)', color: 'purple', sort_order: 5, is_active: true },
 
   // EXAM_SCHEDULE
@@ -192,7 +192,7 @@ export const INITIAL_MASTER_STATUSES = [
   { id: 'MS-30', tenant_id: 'GLOBAL', module_key: 'LIBRARY', status_code: 'ISSUED', label: 'Issued', color: 'blue', sort_order: 1, is_active: true },
   { id: 'MS-31', tenant_id: 'GLOBAL', module_key: 'LIBRARY', status_code: 'RETURNED', label: 'Returned', color: 'green', sort_order: 2, is_active: true },
   { id: 'MS-32', tenant_id: 'GLOBAL', module_key: 'LIBRARY', status_code: 'OVERDUE', label: 'Overdue (Fine)', color: 'red', sort_order: 3, is_active: true },
-  { id: 'MS-33', tenant_id: 'GLOBAL', module_key: 'LIBRARY', status_code: 'LOST', label: 'Lost / Damaged', color: 'amber', sort_order: 4, is_active: true },
+  { id: 'MS-33', tenant_id: 'GLOBAL', module_key: 'LIBRARY', status_code: 'LOST', label: 'Lost Book', color: 'amber', sort_order: 4, is_active: true },
 
   // TRANSPORT
   { id: 'MS-34', tenant_id: 'GLOBAL', module_key: 'TRANSPORT', status_code: 'ACTIVE_PASS', label: 'Active Bus Pass', color: 'green', sort_order: 1, is_active: true },
@@ -202,7 +202,7 @@ export const INITIAL_MASTER_STATUSES = [
   // SPORTS
   { id: 'MS-37', tenant_id: 'GLOBAL', module_key: 'SPORTS', status_code: 'ACTIVE_MEMBER', label: 'Active Member', color: 'blue', sort_order: 1, is_active: true },
   { id: 'MS-38', tenant_id: 'GLOBAL', module_key: 'SPORTS', status_code: 'CAPTAIN', label: 'Team Captain', color: 'purple', sort_order: 2, is_active: true },
-  { id: 'MS-39', tenant_id: 'GLOBAL', module_key: 'SPORTS', status_code: 'WINNER', label: 'Medal / Winner', color: 'green', sort_order: 3, is_active: true },
+  { id: 'MS-39', tenant_id: 'GLOBAL', module_key: 'SPORTS', status_code: 'WINNER', label: 'Winner', color: 'green', sort_order: 3, is_active: true },
   { id: 'MS-40', tenant_id: 'GLOBAL', module_key: 'SPORTS', status_code: 'REST', label: 'Medical Rest', color: 'amber', sort_order: 4, is_active: true },
 ];
 
@@ -657,10 +657,10 @@ export const INITIAL_TIMETABLE = [
 
 export const EXAM_TYPES = [
   { value: 'MONTHLY', label: 'Monthly Test' },
-  { value: 'UNIT_TEST', label: 'Unit / Weekly Test' },
-  { value: 'MID_TERM', label: 'Mid-Term / Half-Yearly' },
+  { value: 'UNIT_TEST', label: 'Unit Test' },
+  { value: 'MID_TERM', label: 'Mid-Term Exam' },
   { value: 'SEMESTER', label: 'Semester Exam' },
-  { value: 'YEARLY', label: 'Annual / Yearly Exam' },
+  { value: 'YEARLY', label: 'Annual Exam' },
 ];
 
 export const INITIAL_EXAM_MARKS = [

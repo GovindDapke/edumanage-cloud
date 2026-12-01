@@ -305,7 +305,7 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
               segments={[
                 { label: 'Present', value: presentCount, color: '#10b981' },
                 { label: 'Absent', value: absentCount, color: '#ef4444' },
-                { label: 'Late / Half Day', value: lateOtherCount, color: '#f59e0b' },
+                { label: 'Late', value: lateOtherCount, color: '#f59e0b' },
               ]}
             />
           </div>
@@ -406,7 +406,7 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
               segments={[
                 { label: 'Present', value: stuPresent, color: '#10b981' },
                 { label: 'Absent', value: stuAbsent, color: '#ef4444' },
-                { label: 'Late / Other', value: stuOther, color: '#f59e0b' },
+                { label: 'Late', value: stuOther, color: '#f59e0b' },
               ]}
             />
           </div>
