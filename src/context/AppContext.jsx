@@ -28,7 +28,7 @@ import {
   INITIAL_SPORTS_PARTICIPATIONS,
 } from '../data/extraSeedData';
 
-const STORAGE_PREFIX = 'edumanage_v2_';
+const STORAGE_PREFIX = 'edumanage_v3_';
 
 function usePersistedState(key, initialValue) {
   const [state, setState] = useState(() => {

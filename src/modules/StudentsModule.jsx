@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { EXAM_TYPES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
@@ -46,6 +47,7 @@ export default function StudentsModule() {
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE'
   const [editingId, setEditingId] = useState(null);
   const [viewStudent, setViewStudent] = useState(null);
+  const [studentExamTypeFilter, setStudentExamTypeFilter] = useState('');
   const [promoteConfig, setPromoteConfig] = useState({ from_program_id: '', to_program_id: '', to_division_id: '' });
   const [selectedPromoteIds, setSelectedPromoteIds] = useState([]);
 
@@ -629,7 +631,8 @@ export default function StudentsModule() {
     const feeTotal = stuFees.reduce((sum, f) => sum + Number(f.amount || 0), 0);
     const feePaid = stuFees.reduce((sum, f) => sum + Number(f.paid_amount || 0), 0);
     const feePending = Math.max(0, feeTotal - feePaid);
-    const stuMarks = examMarks.filter((m) => m.student_id === viewStudent.id);
+    const stuMarksAll = examMarks.filter((m) => m.student_id === viewStudent.id);
+    const stuMarks = stuMarksAll.filter((m) => !studentExamTypeFilter || (m.exam_type || 'MID_TERM') === studentExamTypeFilter);
 
     return (
       <div>
@@ -707,30 +710,44 @@ export default function StudentsModule() {
             </div>
           </div>
 
-          {stuMarks.length > 0 && (
-            <div className="erp-table-responsive">
-              <table className="erp-table">
-                <thead>
-                  <tr>
-                    <th>Exam</th>
-                    <th>Subject</th>
-                    <th>Score</th>
-                    <th>Grade</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stuMarks.map((m) => (
-                    <tr key={m.id}>
-                      <td>{m.exam_name}</td>
-                      <td>{getSubjectName(m.subject_id)}</td>
-                      <td><strong>{m.marks_obtained} / {m.max_marks}</strong></td>
-                      <td><span className="erp-badge badge-blue">{m.grade}</span></td>
-                      <td><StatusBadge moduleKey="EXAM" statusCode={m.status_code} /></td>
+          {stuMarksAll.length > 0 && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 14, color: '#0f172a' }}>Examination Marks ({stuMarks.length})</strong>
+                <div className="no-print" style={{ minWidth: 210 }}>
+                  <SearchableSelect
+                    options={[{ value: '', label: 'All Exam Types' }, ...EXAM_TYPES]}
+                    value={studentExamTypeFilter}
+                    onChange={setStudentExamTypeFilter}
+                  />
+                </div>
+              </div>
+              <div className="erp-table-responsive">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Exam Type</th>
+                      <th>Exam</th>
+                      <th>Subject</th>
+                      <th>Score</th>
+                      <th>Grade</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {stuMarks.map((m) => (
+                      <tr key={m.id}>
+                        <td><span className="erp-status-pill pill-blue">{EXAM_TYPES.find((t) => t.value === m.exam_type)?.label || m.exam_type || 'Exam'}</span></td>
+                        <td>{m.exam_name}</td>
+                        <td>{getSubjectName(m.subject_id)}</td>
+                        <td><strong>{m.marks_obtained} / {m.max_marks}</strong></td>
+                        <td><span className="erp-badge badge-blue">{m.grade}</span></td>
+                        <td><StatusBadge moduleKey="EXAM" statusCode={m.status_code} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

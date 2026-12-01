@@ -82,7 +82,10 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           label: 'Platform Control',
           icon: Building2,
           items: [
-            { id: 'super_institutions', label: 'Schools & Colleges', icon: Building2 },
+            { id: 'super_institutions', label: 'All Institutions', icon: Building2 },
+            { id: 'super_schools', label: 'Schools List', icon: GraduationCap },
+            { id: 'super_colleges', label: 'Colleges List', icon: BookOpen },
+            { id: 'super_blocked', label: 'Blocked / Deactivated', icon: ShieldCheck },
           ],
         },
         {

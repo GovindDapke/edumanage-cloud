@@ -24,6 +24,9 @@ import UsersModule from './modules/UsersModule';
 const TAB_TO_PATH = {
   super_dashboard: '/super-dashboard',
   super_institutions: '/institutions',
+  super_schools: '/schools',
+  super_colleges: '/colleges',
+  super_blocked: '/blocked-institutions',
   dashboard: '/dashboard',
   profile: '/profile',
   master_roles: '/master/roles',
@@ -102,7 +105,7 @@ function PortalRouter() {
     if (userChanged) {
       const urlTab = getInitialTabFromUrl();
       const defaultTab = currentUser.role === 'SUPER_ADMIN' ? 'super_dashboard' : 'dashboard';
-      const isSuperOnlyTab = urlTab === 'super_dashboard' || urlTab === 'super_institutions';
+      const isSuperOnlyTab = ['super_dashboard', 'super_institutions', 'super_schools', 'super_colleges', 'super_blocked'].includes(urlTab);
       const targetTab =
         urlTab && (!isSuperOnlyTab || currentUser.role === 'SUPER_ADMIN') ? urlTab : defaultTab;
       navigateTab(targetTab, true);
@@ -152,6 +155,12 @@ function PortalRouter() {
         return <SuperAdminModule mode="super_dashboard" onNavigateTab={navigateTab} />;
       case 'super_institutions':
         return <SuperAdminModule mode="institutions" onNavigateTab={navigateTab} />;
+      case 'super_schools':
+        return <SuperAdminModule mode="schools" onNavigateTab={navigateTab} />;
+      case 'super_colleges':
+        return <SuperAdminModule mode="colleges" onNavigateTab={navigateTab} />;
+      case 'super_blocked':
+        return <SuperAdminModule mode="blocked" onNavigateTab={navigateTab} />;
       case 'master_roles':
         return hasPermission('master_roles', 'view') ? <RolesModule /> : deniedCard('Master: Roles');
       case 'master_statuses':

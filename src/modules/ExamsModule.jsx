@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Award, Download, Eye, Layers, Printer, Save, Ticket } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { EXAM_TYPES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
@@ -17,6 +18,20 @@ function computeAutoGrade(marks, maxMarks) {
   if (pct >= 50) return 'C';
   if (pct >= 35) return 'D';
   return 'F';
+}
+
+function resolveExamType(row) {
+  if (row?.exam_type) return row.exam_type;
+  const name = (row?.exam_name || '').toLowerCase();
+  if (name.includes('month')) return 'MONTHLY';
+  if (name.includes('unit') || name.includes('weekly')) return 'UNIT_TEST';
+  if (name.includes('sem')) return 'SEMESTER';
+  if (name.includes('annual') || name.includes('final') || name.includes('year')) return 'YEARLY';
+  return 'MID_TERM';
+}
+
+function getExamTypeLabel(code) {
+  return EXAM_TYPES.find((t) => t.value === code)?.label || code || 'Exam';
 }
 
 export default function ExamsModule({ selectedChildId }) {
@@ -36,10 +51,13 @@ export default function ExamsModule({ selectedChildId }) {
     hasPermission,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('schedules'); // 'schedules' | 'marks'
+  const [subTab, setSubTab] = useState('marks'); // 'schedules' | 'marks'
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'REPORT' | 'HALL_TICKET'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [examTypeFilter, setExamTypeFilter] = useState('');
+  const [programFilter, setProgramFilter] = useState('');
+  const [reportExamType, setReportExamType] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -48,11 +66,12 @@ export default function ExamsModule({ selectedChildId }) {
   const [reportStudent, setReportStudent] = useState(null);
   const [ticketStudentId, setTicketStudentId] = useState('');
   const [bulkMeta, setBulkMeta] = useState({
-    exam_name: 'Mid-Term Assessment 2026',
+    exam_type: 'MONTHLY',
+    exam_name: 'December Monthly Test 2026',
     program_id: '',
     subject_id: '',
-    max_marks: 100,
-    passing_marks: 35,
+    max_marks: 25,
+    passing_marks: 9,
   });
   const [bulkScores, setBulkScores] = useState({});
 
@@ -68,6 +87,8 @@ export default function ExamsModule({ selectedChildId }) {
     const q = search.trim().toLowerCase();
     return examSchedules
       .filter((es) => es.tenant_id === activeTenantId)
+      .filter((es) => !examTypeFilter || resolveExamType(es) === examTypeFilter)
+      .filter((es) => !programFilter || es.program_id === programFilter)
       .filter((es) => {
         const subName = tenantSubjects.find((s) => s.id === es.subject_id)?.name || '';
         const progName = tenantPrograms.find((p) => p.id === es.program_id)?.name || '';
@@ -80,7 +101,7 @@ export default function ExamsModule({ selectedChildId }) {
         const matchStatus = !statusFilter || es.status_code === statusFilter;
         return matchQ && matchStatus;
       });
-  }, [examSchedules, activeTenantId, tenantSubjects, tenantPrograms, search, statusFilter]);
+  }, [examSchedules, activeTenantId, examTypeFilter, programFilter, tenantSubjects, tenantPrograms, search, statusFilter]);
 
   const filteredMarks = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -91,6 +112,8 @@ export default function ExamsModule({ selectedChildId }) {
         if (currentUser?.role === 'PARENT') return m.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
         return true;
       })
+      .filter((m) => !examTypeFilter || resolveExamType(m) === examTypeFilter)
+      .filter((m) => !programFilter || m.program_id === programFilter)
       .filter((m) => {
         const stuName = tenantStudents.find((s) => s.id === m.student_id)?.full_name || '';
         const subName = tenantSubjects.find((s) => s.id === m.subject_id)?.name || '';
@@ -98,13 +121,14 @@ export default function ExamsModule({ selectedChildId }) {
         const matchStatus = !statusFilter || m.status_code === statusFilter;
         return matchQ && matchStatus;
       });
-  }, [examMarks, activeTenantId, currentUser, selectedChildId, tenantStudents, tenantSubjects, search, statusFilter]);
+  }, [examMarks, activeTenantId, currentUser, selectedChildId, examTypeFilter, programFilter, tenantStudents, tenantSubjects, search, statusFilter]);
 
   const activeList = subTab === 'schedules' ? filteredSchedules : filteredMarks;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
 
   const openAddSchedule = () => {
     setSchedForm({
+      exam_type: 'MID_TERM',
       exam_name: 'Final Term Examination 2026',
       program_id: tenantPrograms[0]?.id || '',
       subject_id: tenantSubjects[0]?.id || '',
@@ -127,11 +151,12 @@ export default function ExamsModule({ selectedChildId }) {
 
   const openAddMark = () => {
     setMarkForm({
-      exam_name: 'Mid-Term Assessment 2026',
+      exam_type: 'MONTHLY',
+      exam_name: 'December Monthly Test 2026',
       student_id: tenantStudents[0]?.id || '',
       subject_id: tenantSubjects[0]?.id || '',
-      marks_obtained: 82,
-      max_marks: 100,
+      marks_obtained: 22,
+      max_marks: 25,
       grade: 'A',
       status_code: examStatuses[0]?.value || 'PASS',
     });
@@ -147,27 +172,21 @@ export default function ExamsModule({ selectedChildId }) {
   };
 
   const openBulkMarks = () => {
-    const defaultProg = tenantPrograms[0]?.id || '';
+    const defaultProg = programFilter || tenantPrograms[0]?.id || '';
     const defaultSub = tenantSubjects.find((s) => s.program_id === defaultProg)?.id || tenantSubjects[0]?.id || '';
     const nextMeta = {
-      exam_name: 'Mid-Term Assessment 2026',
+      exam_type: examTypeFilter || 'MONTHLY',
+      exam_name: 'Monthly Assessment 2026',
       program_id: defaultProg,
       subject_id: defaultSub,
-      max_marks: 100,
-      passing_marks: 35,
+      max_marks: 25,
+      passing_marks: 9,
     };
     const initScores = {};
     tenantStudents
       .filter((s) => !defaultProg || s.program_id === defaultProg)
       .forEach((s) => {
-        const existing = examMarks.find(
-          (m) =>
-            m.tenant_id === activeTenantId &&
-            m.student_id === s.id &&
-            m.subject_id === defaultSub &&
-            m.exam_name.toLowerCase() === nextMeta.exam_name.toLowerCase()
-        );
-        initScores[s.id] = existing ? existing.marks_obtained : 75;
+        initScores[s.id] = 20;
       });
     setBulkMeta(nextMeta);
     setBulkScores(initScores);
@@ -193,6 +212,7 @@ export default function ExamsModule({ selectedChildId }) {
       return {
         id: `EXM-${baseId}-${idx}`,
         tenant_id: activeTenantId,
+        exam_type: bulkMeta.exam_type,
         exam_name: bulkMeta.exam_name.trim(),
         student_id: stu.id,
         program_id: stu.program_id,
@@ -231,7 +251,9 @@ export default function ExamsModule({ selectedChildId }) {
       filename: `${activeInstitution?.code || activeTenantId}_Exam_Marks.xlsx`,
       sheetName: 'Exam_Marks',
       columns: [
+        { header: 'Exam Type', get: (m) => getExamTypeLabel(resolveExamType(m)) },
         { header: 'Exam Name', key: 'exam_name' },
+        { header: activeInstitution?.program_label || 'Class', get: (m) => tenantPrograms.find((p) => p.id === m.program_id)?.name || '-' },
         { header: 'Student', get: (m) => tenantStudents.find((s) => s.id === m.student_id)?.full_name || m.student_id },
         { header: 'Subject', get: (m) => tenantSubjects.find((s) => s.id === m.subject_id)?.name || m.subject_id },
         { header: 'Obtained', key: 'marks_obtained' },
@@ -257,6 +279,7 @@ export default function ExamsModule({ selectedChildId }) {
           <button type="submit" form="sched-full-form" className="erp-btn-primary"><Save size={15} /> Save Schedule</button>
         </div>
         <form id="sched-full-form" onSubmit={saveSchedule} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Exam Type *</label><SearchableSelect options={EXAM_TYPES} value={schedForm.exam_type || 'MID_TERM'} onChange={(val) => setSchedForm({ ...schedForm, exam_type: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Exam Title *</label><input className="erp-form-input" required value={schedForm.exam_name || ''} onChange={(e) => setSchedForm({ ...schedForm, exam_name: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={schedForm.program_id || ''} onChange={(val) => setSchedForm({ ...schedForm, program_id: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Subject *</label><SearchableSelect options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))} value={schedForm.subject_id || ''} onChange={(val) => setSchedForm({ ...schedForm, subject_id: val })} /></div>
@@ -284,6 +307,7 @@ export default function ExamsModule({ selectedChildId }) {
           <button type="submit" form="exam-full-form" className="erp-btn-primary"><Save size={15} /> Save Marks</button>
         </div>
         <form id="exam-full-form" onSubmit={saveMark} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Exam Type *</label><SearchableSelect options={EXAM_TYPES} value={markForm.exam_type || 'MONTHLY'} onChange={(val) => setMarkForm({ ...markForm, exam_type: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Exam Name *</label><input className="erp-form-input" required value={markForm.exam_name || ''} onChange={(e) => setMarkForm({ ...markForm, exam_name: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={markForm.student_id || ''} onChange={(val) => setMarkForm({ ...markForm, student_id: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Subject *</label><SearchableSelect options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))} value={markForm.subject_id || ''} onChange={(val) => setMarkForm({ ...markForm, subject_id: val })} /></div>
@@ -316,6 +340,10 @@ export default function ExamsModule({ selectedChildId }) {
 
         <form id="bulk-marks-form" onSubmit={handleSaveBulkMarks}>
           <div className="erp-form-grid" style={{ marginBottom: 16 }}>
+            <div className="erp-form-group">
+              <label className="erp-form-label">Exam Type *</label>
+              <SearchableSelect options={EXAM_TYPES} value={bulkMeta.exam_type} onChange={(val) => setBulkMeta({ ...bulkMeta, exam_type: val })} />
+            </div>
             <div className="erp-form-group"><label className="erp-form-label">Exam Title *</label><input className="erp-form-input" required value={bulkMeta.exam_name} onChange={(e) => setBulkMeta({ ...bulkMeta, exam_name: e.target.value })} /></div>
             <div className="erp-form-group">
               <label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label>
@@ -457,12 +485,12 @@ export default function ExamsModule({ selectedChildId }) {
               <table className="erp-table">
                 <thead>
                   <tr>
+                    <th>Type</th>
                     <th>Exam Name</th>
                     <th>Subject</th>
                     <th>Exam Date</th>
                     <th>Time Slot</th>
                     <th>Hall / Room</th>
-                    <th>Invigilator Sign</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -471,12 +499,12 @@ export default function ExamsModule({ selectedChildId }) {
                   ) : (
                     stuSchedules.map((es) => (
                       <tr key={es.id}>
+                        <td><span className="erp-status-pill pill-blue">{getExamTypeLabel(resolveExamType(es))}</span></td>
                         <td><strong>{es.exam_name}</strong></td>
                         <td>{tenantSubjects.find((s) => s.id === es.subject_id)?.name || es.subject_id}</td>
                         <td>{es.exam_date}</td>
                         <td>{es.time_slot}</td>
                         <td>{es.room}</td>
-                        <td style={{ color: '#94a3b8' }}>____________</td>
                       </tr>
                     ))
                   )}
@@ -494,24 +522,57 @@ export default function ExamsModule({ selectedChildId }) {
     );
   }
 
-  // FULL-PAGE PRINTABLE REPORT CARD
+  // FULL-PAGE MULTI-EXAM PRINTABLE REPORT CARD
   if (viewMode === 'REPORT' && reportStudent) {
-    const stuMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === reportStudent.id);
+    const allStuMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === reportStudent.id);
+    const stuMarks = allStuMarks.filter((m) => !reportExamType || resolveExamType(m) === reportExamType);
     const totalObt = stuMarks.reduce((acc, m) => acc + Number(m.marks_obtained || 0), 0);
     const totalMax = stuMarks.reduce((acc, m) => acc + Number(m.max_marks || 0), 0);
     const pct = totalMax > 0 ? ((totalObt / totalMax) * 100).toFixed(1) : '0.0';
     const progName = programs.find((p) => p.id === reportStudent.program_id)?.name || '-';
     const divName = divisions.find((d) => d.id === reportStudent.division_id)?.name || '-';
 
+    const termBreakdown = EXAM_TYPES.map((t) => {
+      const termRows = allStuMarks.filter((m) => resolveExamType(m) === t.value);
+      const tObt = termRows.reduce((a, m) => a + Number(m.marks_obtained || 0), 0);
+      const tMax = termRows.reduce((a, m) => a + Number(m.max_marks || 0), 0);
+      return {
+        ...t,
+        count: termRows.length,
+        pct: tMax > 0 ? Math.round((tObt / tMax) * 100) : 0,
+      };
+    }).filter((t) => t.count > 0);
+
     return (
       <div>
-        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
             <ArrowLeft size={14} /> Back to Marks
           </button>
-          <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
-            <Printer size={15} /> Print Report Card
-          </button>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {!['STUDENT', 'PARENT'].includes(currentUser?.role) && (
+              <div style={{ minWidth: 210 }}>
+                <SearchableSelect
+                  options={tenantStudents.map((s) => ({ value: s.id, label: `${s.full_name} (${s.roll_no})` }))}
+                  value={reportStudent.id}
+                  onChange={(id) => {
+                    const nextStu = tenantStudents.find((s) => s.id === id);
+                    if (nextStu) setReportStudent(nextStu);
+                  }}
+                />
+              </div>
+            )}
+            <div style={{ minWidth: 210 }}>
+              <SearchableSelect
+                options={[{ value: '', label: 'All Exam Terms (Monthly / Sem / Yearly)' }, ...EXAM_TYPES]}
+                value={reportExamType}
+                onChange={setReportExamType}
+              />
+            </div>
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print Report Card
+            </button>
+          </div>
         </div>
 
         <div className="receipt-sheet">
@@ -519,7 +580,7 @@ export default function ExamsModule({ selectedChildId }) {
             <div>
               <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>{activeInstitution?.name}</h2>
               <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>
-                {activeInstitution?.city}, {activeInstitution?.state} • Academic Progress Report Card
+                {activeInstitution?.city}, {activeInstitution?.state} • {reportExamType ? getExamTypeLabel(reportExamType) : 'Consolidated Multi-Exam'} Report Card
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -534,10 +595,32 @@ export default function ExamsModule({ selectedChildId }) {
             <div><strong>Roll No:</strong> {reportStudent.roll_no}</div>
           </div>
 
+          {termBreakdown.length > 0 && (
+            <div className="modern-kpi-grid" style={{ marginBottom: 16 }}>
+              {termBreakdown.map((term) => (
+                <div
+                  key={term.value}
+                  className="modern-kpi-card"
+                  style={{
+                    cursor: 'pointer',
+                    borderColor: reportExamType === term.value ? '#0284c7' : undefined,
+                    background: reportExamType === term.value ? '#f0f9ff' : undefined,
+                  }}
+                  onClick={() => setReportExamType(reportExamType === term.value ? '' : term.value)}
+                >
+                  <div className="kpi-title-text">{term.label}</div>
+                  <div className="kpi-value-text" style={{ fontSize: 22 }}>{term.pct}%</div>
+                  <div style={{ fontSize: 11.5, color: '#64748b' }}>{term.count} subject evaluation(s)</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="erp-table-responsive">
             <table className="erp-table">
               <thead>
                 <tr>
+                  <th>Exam Type</th>
                   <th>Exam</th>
                   <th>Subject</th>
                   <th style={{ textAlign: 'right' }}>Obtained</th>
@@ -547,22 +630,29 @@ export default function ExamsModule({ selectedChildId }) {
                 </tr>
               </thead>
               <tbody>
-                {stuMarks.map((m) => (
-                  <tr key={m.id}>
-                    <td>{m.exam_name}</td>
-                    <td><strong>{tenantSubjects.find((s) => s.id === m.subject_id)?.name || m.subject_id}</strong></td>
-                    <td style={{ textAlign: 'right', fontWeight: 700 }}>{m.marks_obtained}</td>
-                    <td style={{ textAlign: 'right' }}>{m.max_marks}</td>
-                    <td><span className="erp-status-pill pill-purple">{m.grade}</span></td>
-                    <td><StatusBadge moduleKey="EXAM" statusCode={m.status_code} /></td>
-                  </tr>
-                ))}
-                <tr style={{ background: '#f8fafc', fontWeight: 700 }}>
-                  <td colSpan={2}>Grand Total</td>
-                  <td style={{ textAlign: 'right' }}>{totalObt}</td>
-                  <td style={{ textAlign: 'right' }}>{totalMax}</td>
-                  <td colSpan={2}>Percentage: {pct}%</td>
-                </tr>
+                {stuMarks.length === 0 ? (
+                  <tr><td colSpan={7} className="erp-empty-cell">No marks recorded for the selected exam filter.</td></tr>
+                ) : (
+                  <>
+                    {stuMarks.map((m) => (
+                      <tr key={m.id}>
+                        <td><span className="erp-status-pill pill-blue">{getExamTypeLabel(resolveExamType(m))}</span></td>
+                        <td>{m.exam_name}</td>
+                        <td><strong>{tenantSubjects.find((s) => s.id === m.subject_id)?.name || m.subject_id}</strong></td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{m.marks_obtained}</td>
+                        <td style={{ textAlign: 'right' }}>{m.max_marks}</td>
+                        <td><span className="erp-status-pill pill-purple">{m.grade}</span></td>
+                        <td><StatusBadge moduleKey="EXAM" statusCode={m.status_code} /></td>
+                      </tr>
+                    ))}
+                    <tr style={{ background: '#f8fafc', fontWeight: 700 }}>
+                      <td colSpan={3}>Grand Total</td>
+                      <td style={{ textAlign: 'right' }}>{totalObt}</td>
+                      <td style={{ textAlign: 'right' }}>{totalMax}</td>
+                      <td colSpan={2}>Percentage: {pct}%</td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
           </div>
@@ -576,7 +666,7 @@ export default function ExamsModule({ selectedChildId }) {
       <div className="erp-card-header">
         <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Award size={18} color="#0284c7" />
-          Examinations — Schedule, Marks &amp; Report Cards
+          Examinations — Monthly, Unit Test, Semester &amp; Yearly Marks
         </h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
@@ -603,17 +693,17 @@ export default function ExamsModule({ selectedChildId }) {
       <div className="erp-tabs">
         <button
           type="button"
+          className={`erp-tab-btn ${subTab === 'marks' ? 'active' : ''}`}
+          onClick={() => { setSubTab('marks'); setStatusFilter(''); setPage(1); setSearch(''); }}
+        >
+          Marks Entry &amp; Multi-Exam Results ({filteredMarks.length})
+        </button>
+        <button
+          type="button"
           className={`erp-tab-btn ${subTab === 'schedules' ? 'active' : ''}`}
           onClick={() => { setSubTab('schedules'); setStatusFilter(''); setPage(1); setSearch(''); }}
         >
           Exam Schedule &amp; Date Sheet ({filteredSchedules.length})
-        </button>
-        <button
-          type="button"
-          className={`erp-tab-btn ${subTab === 'marks' ? 'active' : ''}`}
-          onClick={() => { setSubTab('marks'); setStatusFilter(''); setPage(1); setSearch(''); }}
-        >
-          Marks Entry &amp; Results ({filteredMarks.length})
         </button>
       </div>
 
@@ -624,6 +714,27 @@ export default function ExamsModule({ selectedChildId }) {
         statusOptions={subTab === 'schedules' ? schedStatuses : examStatuses}
         statusValue={statusFilter}
         onStatusChange={(val) => { setStatusFilter(val); setPage(1); }}
+        extraFilters={
+          <>
+            <div style={{ minWidth: 190 }}>
+              <SearchableSelect
+                options={[{ value: '', label: 'All Exam Types' }, ...EXAM_TYPES]}
+                value={examTypeFilter}
+                onChange={(val) => { setExamTypeFilter(val); setPage(1); }}
+              />
+            </div>
+            <div style={{ minWidth: 175 }}>
+              <SearchableSelect
+                options={[
+                  { value: '', label: `All ${activeInstitution?.program_label || 'Class'}s` },
+                  ...tenantPrograms.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+                value={programFilter}
+                onChange={(val) => { setProgramFilter(val); setPage(1); }}
+              />
+            </div>
+          </>
+        }
         actionLabel={canEdit ? (subTab === 'schedules' ? 'Schedule Exam' : 'Enter Marks') : ''}
         onAction={canEdit ? (subTab === 'schedules' ? openAddSchedule : openAddMark) : null}
       />
@@ -633,6 +744,7 @@ export default function ExamsModule({ selectedChildId }) {
           <thead>
             {subTab === 'schedules' ? (
               <tr>
+                <th>Exam Type</th>
                 <th>Exam</th>
                 <th>{activeInstitution?.program_label || 'Class'}</th>
                 <th>Subject</th>
@@ -644,22 +756,25 @@ export default function ExamsModule({ selectedChildId }) {
               </tr>
             ) : (
               <tr>
+                <th>Exam Type</th>
                 <th>Exam</th>
+                <th>{activeInstitution?.program_label || 'Class'}</th>
                 <th>Student</th>
                 <th>Subject</th>
                 <th>Marks</th>
                 <th>Grade</th>
                 <th>Result</th>
-                <th style={{ textAlign: 'right' }}>Report</th>
+                <th style={{ textAlign: 'right' }}>Report Card</th>
               </tr>
             )}
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={8} className="erp-empty-cell">No examination records found.</td></tr>
+              <tr><td colSpan={9} className="erp-empty-cell">No examination records found.</td></tr>
             ) : subTab === 'schedules' ? (
               paginatedRows.map((es) => (
                 <tr key={es.id}>
+                  <td><span className="erp-status-pill pill-blue">{getExamTypeLabel(resolveExamType(es))}</span></td>
                   <td><strong>{es.exam_name}</strong></td>
                   <td>{tenantPrograms.find((p) => p.id === es.program_id)?.name || '-'}</td>
                   <td>{tenantSubjects.find((s) => s.id === es.subject_id)?.name || '-'}</td>
@@ -674,9 +789,12 @@ export default function ExamsModule({ selectedChildId }) {
               paginatedRows.map((row) => {
                 const stu = tenantStudents.find((s) => s.id === row.student_id);
                 const sub = tenantSubjects.find((s) => s.id === row.subject_id);
+                const prog = tenantPrograms.find((p) => p.id === (row.program_id || stu?.program_id));
                 return (
                   <tr key={row.id}>
+                    <td><span className="erp-status-pill pill-blue">{getExamTypeLabel(resolveExamType(row))}</span></td>
                     <td><strong>{row.exam_name}</strong></td>
+                    <td>{prog?.name || '-'}</td>
                     <td>{stu?.full_name || row.student_id}</td>
                     <td>{sub?.name || row.subject_id}</td>
                     <td><strong>{row.marks_obtained}</strong> / {row.max_marks}</td>
@@ -687,9 +805,10 @@ export default function ExamsModule({ selectedChildId }) {
                         <button
                           type="button"
                           className="erp-btn-icon btn-view"
-                          title="Open Full-Page Report Card"
+                          title="Open Full-Page Multi-Exam Report Card"
                           onClick={() => {
                             setReportStudent(stu);
+                            setReportExamType('');
                             setViewMode('REPORT');
                           }}
                         >

@@ -53,17 +53,24 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return institutions.filter((inst) => {
-      const matchesSearch =
-        !q ||
-        inst.name.toLowerCase().includes(q) ||
-        inst.code.toLowerCase().includes(q) ||
-        inst.city.toLowerCase().includes(q) ||
-        inst.id.toLowerCase().includes(q);
-      const matchesStatus = !statusFilter || inst.status_code === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
-  }, [institutions, search, statusFilter]);
+    return institutions
+      .filter((inst) => {
+        if (mode === 'schools') return inst.institution_type === 'SCHOOL';
+        if (mode === 'colleges') return inst.institution_type === 'COLLEGE';
+        if (mode === 'blocked') return !inst.is_active || inst.status_code === 'SUSPENDED';
+        return true;
+      })
+      .filter((inst) => {
+        const matchesSearch =
+          !q ||
+          inst.name.toLowerCase().includes(q) ||
+          inst.code.toLowerCase().includes(q) ||
+          inst.city.toLowerCase().includes(q) ||
+          inst.id.toLowerCase().includes(q);
+        const matchesStatus = !statusFilter || inst.status_code === statusFilter;
+        return matchesSearch && matchesStatus;
+      });
+  }, [institutions, mode, search, statusFilter]);
 
   const { rows: paginatedRows, safePage } = paginateItems(filtered, page, pageSize);
 
@@ -90,7 +97,10 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
 
   const openCreate = () => {
     setEditingId(null);
-    setFormData(EMPTY_INSTITUTION);
+    setFormData({
+      ...EMPTY_INSTITUTION,
+      institution_type: mode === 'colleges' ? 'COLLEGE' : 'SCHOOL',
+    });
     setViewMode('FORM');
   };
 
@@ -401,6 +411,13 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
                           >
                             <Eye size={14} />
                           </button>
+                          <button
+                            type="button"
+                            className={inst.is_active ? 'erp-btn-danger erp-btn-sm' : 'erp-btn-primary erp-btn-sm'}
+                            onClick={() => toggleInstitutionActive(inst)}
+                          >
+                            <Power size={13} /> {inst.is_active ? 'Block' : 'Activate'}
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -415,13 +432,37 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
   }
 
   // INSTITUTIONS DIRECTORY TABLE (Clean single-concept columns!)
+  const modeTitle =
+    mode === 'schools'
+      ? 'Schools List & Status Control'
+      : mode === 'colleges'
+      ? 'Colleges List & Status Control'
+      : mode === 'blocked'
+      ? 'Blocked / Deactivated Institutions'
+      : 'All Schools & Colleges Registry';
+
   return (
     <div className="erp-card">
       <div className="erp-card-header">
         <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Crown size={18} color="#0284c7" />
-          Schools &amp; Colleges Registry
+          {modeTitle}
         </h2>
+      </div>
+
+      <div className="erp-tabs">
+        <button type="button" className={`erp-tab-btn ${mode === 'institutions' ? 'active' : ''}`} onClick={() => onNavigateTab && onNavigateTab('super_institutions')}>
+          All Institutions ({institutions.length})
+        </button>
+        <button type="button" className={`erp-tab-btn ${mode === 'schools' ? 'active' : ''}`} onClick={() => onNavigateTab && onNavigateTab('super_schools')}>
+          Schools List ({schoolCount})
+        </button>
+        <button type="button" className={`erp-tab-btn ${mode === 'colleges' ? 'active' : ''}`} onClick={() => onNavigateTab && onNavigateTab('super_colleges')}>
+          Colleges List ({collegeCount})
+        </button>
+        <button type="button" className={`erp-tab-btn ${mode === 'blocked' ? 'active' : ''}`} onClick={() => onNavigateTab && onNavigateTab('super_blocked')}>
+          Blocked / Deactivated ({deactivatedCount})
+        </button>
       </div>
 
       <DataToolbar
@@ -432,7 +473,7 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
         statusValue={statusFilter}
         onStatusChange={(val) => { setStatusFilter(val); setPage(1); }}
         statusPlaceholder="All Statuses"
-        actionLabel="Add Institution"
+        actionLabel={mode === 'colleges' ? 'Add College' : mode === 'schools' ? 'Add School' : 'Add Institution'}
         onAction={openCreate}
       />
 
@@ -489,11 +530,11 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
                         </button>
                         <button
                           type="button"
-                          className={`erp-btn-icon ${inst.is_active ? 'btn-delete' : 'btn-edit'}`}
-                          title={inst.is_active ? 'Deactivate Institution' : 'Activate Institution'}
+                          className={inst.is_active ? 'erp-btn-danger erp-btn-sm' : 'erp-btn-primary erp-btn-sm'}
+                          title={inst.is_active ? 'Block / Deactivate Institution' : 'Activate Institution'}
                           onClick={() => toggleInstitutionActive(inst)}
                         >
-                          <Power size={14} />
+                          <Power size={13} /> {inst.is_active ? 'Block' : 'Activate'}
                         </button>
                       </div>
                     </td>

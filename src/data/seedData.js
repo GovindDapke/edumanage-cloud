@@ -655,12 +655,31 @@ export const INITIAL_TIMETABLE = [
   { id: 'TT-6', tenant_id: 'TENANT_XYZ', program_id: 'PRG-XYZ-BCA', division_id: 'DIV-XYZ-BCA3', day: 'Tuesday', time_slot: '10:15 - 11:15', subject_id: 'SUB-XYZ-DBMS', teacher_name: 'Meera Nair', room: 'Lecture Hall 3' },
 ];
 
+export const EXAM_TYPES = [
+  { value: 'MONTHLY', label: 'Monthly Test' },
+  { value: 'UNIT_TEST', label: 'Unit / Weekly Test' },
+  { value: 'MID_TERM', label: 'Mid-Term / Half-Yearly' },
+  { value: 'SEMESTER', label: 'Semester Exam' },
+  { value: 'YEARLY', label: 'Annual / Yearly Exam' },
+];
+
 export const INITIAL_EXAM_MARKS = [
-  { id: 'EXM-1', tenant_id: 'TENANT_ABC', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 92, max_marks: 100, grade: 'A+', status_code: 'PASS' },
-  { id: 'EXM-2', tenant_id: 'TENANT_ABC', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', marks_obtained: 86, max_marks: 100, grade: 'A', status_code: 'PASS' },
-  { id: 'EXM-3', tenant_id: 'TENANT_ABC', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-03', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 31, max_marks: 100, grade: 'F', status_code: 'FAIL' },
-  { id: 'EXM-4', tenant_id: 'TENANT_XYZ', exam_name: 'Semester 3 Internal Exam', student_id: 'STU-XYZ-01', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-PY', marks_obtained: 88, max_marks: 100, grade: 'A+', status_code: 'DISTINCTION' },
-  { id: 'EXM-5', tenant_id: 'TENANT_XYZ', exam_name: 'Semester 3 Internal Exam', student_id: 'STU-XYZ-02', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-DBMS', marks_obtained: 34, max_marks: 100, grade: 'C', status_code: 'ATKT_BACKLOG' },
+  { id: 'EXM-101', tenant_id: 'TENANT_ABC', exam_type: 'MONTHLY', exam_name: 'August Monthly Test 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 23, max_marks: 25, grade: 'A+', status_code: 'PASS' },
+  { id: 'EXM-102', tenant_id: 'TENANT_ABC', exam_type: 'MONTHLY', exam_name: 'August Monthly Test 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', marks_obtained: 21, max_marks: 25, grade: 'A', status_code: 'PASS' },
+  { id: 'EXM-103', tenant_id: 'TENANT_ABC', exam_type: 'UNIT_TEST', exam_name: 'Unit Test 1', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-ENG', marks_obtained: 44, max_marks: 50, grade: 'A', status_code: 'PASS' },
+  { id: 'EXM-104', tenant_id: 'TENANT_ABC', exam_type: 'UNIT_TEST', exam_name: 'Unit Test 1', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 47, max_marks: 50, grade: 'A+', status_code: 'PASS' },
+  { id: 'EXM-1', tenant_id: 'TENANT_ABC', exam_type: 'MID_TERM', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 92, max_marks: 100, grade: 'A+', status_code: 'PASS' },
+  { id: 'EXM-2', tenant_id: 'TENANT_ABC', exam_type: 'MID_TERM', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', marks_obtained: 86, max_marks: 100, grade: 'A', status_code: 'PASS' },
+  { id: 'EXM-105', tenant_id: 'TENANT_ABC', exam_type: 'YEARLY', exam_name: 'Annual Final Exam 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 95, max_marks: 100, grade: 'A+', status_code: 'PASS' },
+  { id: 'EXM-106', tenant_id: 'TENANT_ABC', exam_type: 'YEARLY', exam_name: 'Annual Final Exam 2026', student_id: 'STU-ABC-01', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-ENG', marks_obtained: 89, max_marks: 100, grade: 'A', status_code: 'PASS' },
+
+  { id: 'EXM-3', tenant_id: 'TENANT_ABC', exam_type: 'MID_TERM', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-03', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 31, max_marks: 100, grade: 'F', status_code: 'FAIL' },
+  { id: 'EXM-107', tenant_id: 'TENANT_ABC', exam_type: 'MONTHLY', exam_name: 'August Monthly Test 2026', student_id: 'STU-ABC-03', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', marks_obtained: 16, max_marks: 25, grade: 'B', status_code: 'PASS' },
+  { id: 'EXM-108', tenant_id: 'TENANT_ABC', exam_type: 'MID_TERM', exam_name: 'Mid-Term Assessment 2026', student_id: 'STU-ABC-04', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', marks_obtained: 91, max_marks: 100, grade: 'A+', status_code: 'PASS' },
+
+  { id: 'EXM-4', tenant_id: 'TENANT_XYZ', exam_type: 'SEMESTER', exam_name: 'Semester 3 Internal Exam', student_id: 'STU-XYZ-01', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-PY', marks_obtained: 88, max_marks: 100, grade: 'A+', status_code: 'DISTINCTION' },
+  { id: 'EXM-109', tenant_id: 'TENANT_XYZ', exam_type: 'YEARLY', exam_name: 'University Annual Practical', student_id: 'STU-XYZ-01', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-DBMS', marks_obtained: 93, max_marks: 100, grade: 'A+', status_code: 'DISTINCTION' },
+  { id: 'EXM-5', tenant_id: 'TENANT_XYZ', exam_type: 'SEMESTER', exam_name: 'Semester 3 Internal Exam', student_id: 'STU-XYZ-02', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-DBMS', marks_obtained: 34, max_marks: 100, grade: 'C', status_code: 'ATKT_BACKLOG' },
 ];
 
 export const INITIAL_FEES = [
