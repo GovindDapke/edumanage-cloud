@@ -8,6 +8,7 @@ import CommunicationModule from './modules/CommunicationModule';
 import DashboardModule from './modules/DashboardModule';
 import ExamsModule from './modules/ExamsModule';
 import FeesModule from './modules/FeesModule';
+import HomeworkModule from './modules/HomeworkModule';
 import LeavesModule from './modules/LeavesModule';
 import LibraryModule from './modules/LibraryModule';
 import MasterStatusesModule from './modules/MasterStatusesModule';
@@ -15,6 +16,7 @@ import ProfileModule from './modules/ProfileModule';
 import ReportsModule from './modules/ReportsModule';
 import RolesModule from './modules/RolesModule';
 import SportsModule from './modules/SportsModule';
+import StaffPayrollModule from './modules/StaffPayrollModule';
 import StudentsModule from './modules/StudentsModule';
 import SuperAdminModule from './modules/SuperAdminModule';
 import TimetableModule from './modules/TimetableModule';
@@ -40,10 +42,12 @@ const TAB_TO_PATH = {
   users: '/users',
   students: '/students',
   attendance: '/attendance',
+  homework: '/homework',
   leaves: '/leaves',
   timetable: '/timetable',
   exams: '/exams',
   fees: '/fees',
+  payroll: '/payroll',
   library: '/library',
   transport: '/transport',
   sports: '/sports',
@@ -182,6 +186,8 @@ function PortalRouter() {
         return hasPermission('students', 'view') ? <StudentsModule /> : deniedCard('Student Admissions');
       case 'attendance':
         return hasPermission('attendance', 'view') ? <AttendanceModule selectedChildId={selectedChildId} /> : deniedCard('Attendance');
+      case 'homework':
+        return hasPermission('homework', 'view') ? <HomeworkModule selectedChildId={selectedChildId} /> : deniedCard('Homework & Assignments');
       case 'leaves':
         return hasPermission('leaves', 'view') ? <LeavesModule selectedChildId={selectedChildId} /> : deniedCard('Leaves');
       case 'timetable':
@@ -190,6 +196,8 @@ function PortalRouter() {
         return hasPermission('exams', 'view') ? <ExamsModule selectedChildId={selectedChildId} /> : deniedCard('Examinations');
       case 'fees':
         return hasPermission('fees', 'view') ? <FeesModule selectedChildId={selectedChildId} /> : deniedCard('Fees');
+      case 'payroll':
+        return hasPermission('payroll', 'view') ? <StaffPayrollModule /> : deniedCard('Staff Attendance & Payroll');
       case 'library':
         return hasPermission('library', 'view') ? <LibraryModule selectedChildId={selectedChildId} /> : deniedCard('Library');
       case 'transport':

@@ -22,9 +22,9 @@ import { showError, showSuccess } from '../utils/swal';
 const ROLE_LABELS = {
   SUPER_ADMIN: 'Platform Super Admin',
   INSTITUTION_ADMIN: 'Institution Admin',
-  TEACHER: 'Faculty / Teacher',
+  TEACHER: 'Faculty',
   STUDENT: 'Student',
-  PARENT: 'Parent / Guardian',
+  PARENT: 'Parent',
 };
 
 function getPasswordStrength(pwd) {
@@ -383,7 +383,7 @@ export default function ProfileModule() {
                   />
                 </div>
                 <div className="erp-form-group">
-                  <label className="erp-form-label">Phone / WhatsApp Number</label>
+                  <label className="erp-form-label">Phone Number</label>
                   <input
                     className="erp-form-input"
                     value={infoForm.phone}
@@ -392,12 +392,12 @@ export default function ProfileModule() {
                   />
                 </div>
                 <div className="erp-form-group">
-                  <label className="erp-form-label">Designation / Title</label>
+                  <label className="erp-form-label">Designation</label>
                   <input
                     className="erp-form-input"
                     value={infoForm.designation}
                     onChange={(e) => setInfoForm((p) => ({ ...p, designation: e.target.value }))}
-                    placeholder="e.g. Principal / Senior Faculty"
+                    placeholder="e.g. Senior Faculty"
                   />
                 </div>
                 <div className="erp-form-group">
@@ -406,11 +406,11 @@ export default function ProfileModule() {
                     className="erp-form-input"
                     value={infoForm.department}
                     onChange={(e) => setInfoForm((p) => ({ ...p, department: e.target.value }))}
-                    placeholder="e.g. Administration / Science"
+                    placeholder="e.g. Administration"
                   />
                 </div>
                 <div className="erp-form-group">
-                  <label className="erp-form-label">City / Campus Location</label>
+                  <label className="erp-form-label">Campus Location</label>
                   <input
                     className="erp-form-input"
                     value={infoForm.location}
@@ -421,7 +421,7 @@ export default function ProfileModule() {
               </div>
 
               <div className="erp-form-group" style={{ marginTop: 10 }}>
-                <label className="erp-form-label">About / Bio</label>
+                <label className="erp-form-label">About</label>
                 <textarea
                   className="erp-form-textarea"
                   rows={3}

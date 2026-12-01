@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Bus, Edit3, Save } from 'lucide-react';
+import { ArrowLeft, Bus, Download, Edit3, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { showSuccess, showToast } from '../utils/swal';
 
 export default function TransportModule({ selectedChildId }) {
@@ -182,6 +183,43 @@ export default function TransportModule({ selectedChildId }) {
           <Bus size={18} color="#0284c7" />
           Student Bus &amp; Transport Management
         </h2>
+        <button
+          type="button"
+          className="erp-btn-secondary erp-btn-sm"
+          onClick={() => {
+            if (subTab === 'routes') {
+              exportToExcel({
+                fileName: 'bus_routes',
+                sheetName: 'Routes',
+                columns: [
+                  { header: 'Code', key: 'route_code' },
+                  { header: 'Route Name', key: 'route_name' },
+                  { header: 'Bus No', key: 'bus_number' },
+                  { header: 'Driver', key: 'driver_name' },
+                  { header: 'Stops', key: 'stops' },
+                  { header: 'Monthly Fee', key: 'monthly_fee' },
+                ],
+                rows: filteredRoutes,
+              });
+            } else {
+              exportToExcel({
+                fileName: 'bus_allocations',
+                sheetName: 'Bus Passes',
+                columns: [
+                  { header: 'Student', get: (r) => tenantStudents.find((s) => s.id === r.student_id)?.full_name || r.student_id },
+                  { header: 'Route', get: (r) => tenantRoutes.find((rt) => rt.id === r.route_id)?.route_name || r.route_id },
+                  { header: 'Pickup Stop', key: 'pickup_stop' },
+                  { header: 'Time', key: 'pickup_time' },
+                  { header: 'Status', key: 'status_code' },
+                ],
+                rows: filteredAllocations,
+              });
+            }
+            showSuccess('Transport Data Exported');
+          }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <div className="erp-tabs">

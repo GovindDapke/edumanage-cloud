@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Edit3, Power, Save, Users } from 'lucide-react';
+import { ArrowLeft, Download, Edit3, Power, Save, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PERMISSION_ACTIONS, PERMISSION_MODULES } from '../data/rbacConfig';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { showSuccess, showToast } from '../utils/swal';
 
 export default function UsersModule() {
@@ -306,6 +307,28 @@ export default function UsersModule() {
             Click Add User or Edit to open the full-page User &amp; Permission setup.
           </div>
         </div>
+        <button
+          type="button"
+          className="erp-btn-secondary erp-btn-sm"
+          onClick={() => {
+            exportToExcel({
+              fileName: 'users_staff_directory',
+              sheetName: 'Users',
+              columns: [
+                { header: 'Name', key: 'name' },
+                { header: 'Designation', key: 'designation' },
+                { header: 'Role', key: 'role' },
+                { header: 'Email', key: 'email' },
+                { header: 'Phone', key: 'phone' },
+                { header: 'Status', key: 'status_code' },
+              ],
+              rows: tenantUsers,
+            });
+            showSuccess('Users Exported');
+          }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <DataToolbar
@@ -333,7 +356,7 @@ export default function UsersModule() {
             />
           </div>
         }
-        actionLabel="Add User / Staff"
+        actionLabel="Add Staff Member"
         onAction={openAdd}
       />
 

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, BookMarked, Edit3, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, BookMarked, Download, Edit3, RotateCcw, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { showSuccess, showToast } from '../utils/swal';
 
 export default function LibraryModule({ selectedChildId }) {
@@ -155,7 +156,7 @@ export default function LibraryModule({ selectedChildId }) {
           <div className="erp-form-group"><label className="erp-form-label">Author *</label><input className="erp-form-input" required value={bookForm.author || ''} onChange={(e) => setBookForm({ ...bookForm, author: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Category</label><input className="erp-form-input" value={bookForm.category || ''} onChange={(e) => setBookForm({ ...bookForm, category: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Total Copies</label><input type="number" className="erp-form-input" value={bookForm.total_copies || 1} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value), available_copies: Number(e.target.value) })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Shelf / Rack</label><input className="erp-form-input" value={bookForm.shelf || ''} onChange={(e) => setBookForm({ ...bookForm, shelf: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Shelf Rack</label><input className="erp-form-input" value={bookForm.shelf || ''} onChange={(e) => setBookForm({ ...bookForm, shelf: e.target.value })} /></div>
         </form>
       </div>
     );
@@ -194,6 +195,45 @@ export default function LibraryModule({ selectedChildId }) {
           <BookMarked size={18} color="#0284c7" />
           Library Management &amp; Book Issue Register
         </h2>
+        <button
+          type="button"
+          className="erp-btn-secondary erp-btn-sm"
+          onClick={() => {
+            if (subTab === 'books') {
+              exportToExcel({
+                fileName: 'library_catalog',
+                sheetName: 'Books',
+                columns: [
+                  { header: 'ISBN', key: 'isbn' },
+                  { header: 'Title', key: 'title' },
+                  { header: 'Author', key: 'author' },
+                  { header: 'Category', key: 'category' },
+                  { header: 'Shelf', key: 'shelf' },
+                  { header: 'Available', key: 'available_copies' },
+                  { header: 'Total Copies', key: 'total_copies' },
+                ],
+                rows: filteredBooks,
+              });
+            } else {
+              exportToExcel({
+                fileName: 'library_issues',
+                sheetName: 'Issues',
+                columns: [
+                  { header: 'Book', get: (r) => tenantBooks.find((b) => b.id === r.book_id)?.title || r.book_id },
+                  { header: 'Student', get: (r) => tenantStudents.find((s) => s.id === r.student_id)?.full_name || r.student_id },
+                  { header: 'Issue Date', key: 'issue_date' },
+                  { header: 'Due Date', key: 'due_date' },
+                  { header: 'Fine', key: 'fine_amount' },
+                  { header: 'Status', key: 'status_code' },
+                ],
+                rows: filteredIssues,
+              });
+            }
+            showSuccess('Library Data Exported');
+          }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <div className="erp-tabs">

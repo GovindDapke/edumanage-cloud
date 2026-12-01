@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Building2, Crown, Edit3, Eye, Power, Save, Settings2, ShieldCheck, Sliders } from 'lucide-react';
+import { ArrowLeft, Building2, Crown, Download, Edit3, Eye, Power, Save, Settings2, ShieldCheck, Sliders } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ALL_MODULES } from '../data/seedData';
 import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
@@ -7,6 +7,7 @@ import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { confirmAction, showSuccess, showToast } from '../utils/swal';
 
 const EMPTY_INSTITUTION = {
@@ -448,6 +449,30 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
           <Crown size={18} color="#0284c7" />
           {modeTitle}
         </h2>
+        <button
+          type="button"
+          className="erp-btn-secondary erp-btn-sm"
+          onClick={() => {
+            exportToExcel({
+              fileName: `institutions_${mode}`,
+              sheetName: 'Institutions',
+              columns: [
+                { header: 'Code', key: 'code' },
+                { header: 'Name', key: 'name' },
+                { header: 'Type', key: 'institution_type' },
+                { header: 'City', key: 'city' },
+                { header: 'State', key: 'state' },
+                { header: 'Plan', key: 'plan' },
+                { header: 'Max Students', key: 'max_students' },
+                { header: 'Status', key: 'status_code' },
+              ],
+              rows: filtered,
+            });
+            showSuccess('Institutions Exported');
+          }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <div className="erp-tabs">

@@ -2,15 +2,18 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
   Download,
   Edit3,
   Eye,
   FileCheck,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
   Printer,
   Save,
+  Trash2,
   TrendingUp,
   Upload,
 } from 'lucide-react';
@@ -21,7 +24,14 @@ import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { downloadExcelTemplate, exportToExcel, parseExcelFile } from '../utils/excel';
-import { showError, showSuccess } from '../utils/swal';
+import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
+
+const DOC_CHECKLIST_ITEMS = [
+  { key: 'birth_cert', label: 'Birth Certificate' },
+  { key: 'id_proof', label: 'Aadhaar ID Proof' },
+  { key: 'marksheet', label: 'Previous Marksheet' },
+  { key: 'previous_tc', label: 'Previous TC' },
+];
 
 export default function StudentsModule() {
   const {
@@ -42,6 +52,7 @@ export default function StudentsModule() {
 
   const canCreate = hasPermission('students', 'create');
   const canEdit = hasPermission('students', 'edit');
+  const canDelete = hasPermission('students', 'delete');
   const fileInputRef = useRef(null);
 
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE'
@@ -103,6 +114,14 @@ export default function StudentsModule() {
   const getSubjectName = (id) => subjects.find((s) => s.id === id)?.name || id;
 
   const openNewAdmission = () => {
+    const tenantCount = students.filter((s) => s.tenant_id === activeTenantId).length;
+    if (activeInstitution?.max_students && tenantCount >= activeInstitution.max_students) {
+      showError(
+        'Plan Capacity Reached',
+        `${activeInstitution.name} has reached its ${activeInstitution.plan} limit of ${activeInstitution.max_students} students. Upgrade plan in Super Admin.`
+      );
+      return;
+    }
     const defaultProg = tenantPrograms[0]?.id || '';
     const defaultDiv = tenantDivisions.find((d) => d.program_id === defaultProg)?.id || '';
     setEditingId(null);
@@ -117,6 +136,8 @@ export default function StudentsModule() {
       email: '',
       gender: 'Male',
       dob: '2011-01-01',
+      photo_url: '',
+      docs_verified: { birth_cert: true, id_proof: true, marksheet: false, previous_tc: false },
       admission_status: admissionStatuses[0]?.value || 'CONFIRMED',
       status_code: studentStatuses[0]?.value || 'ACTIVE',
     });
@@ -125,7 +146,10 @@ export default function StudentsModule() {
 
   const openEdit = (stu) => {
     setEditingId(stu.id);
-    setForm({ ...stu });
+    setForm({
+      docs_verified: { birth_cert: true, id_proof: true, marksheet: true, previous_tc: false },
+      ...stu,
+    });
     setViewMode('FORM');
   };
 
@@ -139,6 +163,38 @@ export default function StudentsModule() {
       showSuccess('Student Admitted', `${form.full_name} enrolled.`);
     }
     setViewMode('LIST');
+  };
+
+  const handleDeleteStudent = async (stu) => {
+    const ok = await confirmAction({
+      title: `Delete ${stu.full_name}?`,
+      text: `Admission record ${stu.admission_no} will be removed.`,
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setStudents((prev) => prev.filter((s) => s.id !== stu.id));
+    showToast(`${stu.full_name} removed`, 'warning');
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setForm((prev) => ({ ...prev, photo_url: String(reader.result || '') }));
+    reader.readAsDataURL(file);
+  };
+
+  const issueStudentTc = (stu) => {
+    const nextCode = studentStatuses.some((s) => s.value === 'TC_ISSUED')
+      ? 'TC_ISSUED'
+      : studentStatuses.some((s) => s.value === 'ALUMNI')
+      ? 'ALUMNI'
+      : 'INACTIVE';
+    const updated = { ...stu, status_code: nextCode, tc_issued_on: new Date().toISOString().slice(0, 10) };
+    setStudents((prev) => prev.map((s) => (s.id === stu.id ? updated : s)));
+    setViewStudent(updated);
+    showSuccess('Transfer Certificate Issued', `${stu.full_name} marked as ${nextCode}.`);
   };
 
   const handleExportExcel = () => {
@@ -493,16 +549,81 @@ export default function StudentsModule() {
           </h3>
 
           <p style={{ fontSize: 14.5, lineHeight: 1.85, color: '#1e293b', margin: '18px 0' }}>
-            This is to certify that <strong>{viewStudent.full_name}</strong> (Admission No: <strong>{viewStudent.admission_no}</strong>, Roll No: <strong>{viewStudent.roll_no}</strong>), Son / Daughter of <strong>{viewStudent.parent_name}</strong>, is a bonafide regular student of <strong>{activeInstitution?.name}</strong> studying in <strong>{getProgramName(viewStudent.program_id)} ({getDivisionName(viewStudent.division_id)})</strong> for the current academic session.
+            This is to certify that <strong>{viewStudent.full_name}</strong> (Admission No: <strong>{viewStudent.admission_no}</strong>, Roll No: <strong>{viewStudent.roll_no}</strong>), Child of <strong>{viewStudent.parent_name}</strong>, is a bonafide regular student of <strong>{activeInstitution?.name}</strong> studying in <strong>{getProgramName(viewStudent.program_id)} ({getDivisionName(viewStudent.division_id)})</strong> for the current academic session.
           </p>
           <p style={{ fontSize: 14.5, lineHeight: 1.85, color: '#1e293b', margin: '12px 0' }}>
-            According to our school/college admission register, their Date of Birth is <strong>{viewStudent.dob}</strong> and their conduct and character during the period of study have been found good.
+            According to our institution admission register, their Date of Birth is <strong>{viewStudent.dob}</strong> and their conduct and character during the period of study have been found good.
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 48, paddingTop: 16, borderTop: '1px dashed #cbd5e1', fontSize: 13 }}>
             <div>Office Seal &amp; Clerk</div>
             <div style={{ textAlign: 'right' }}>
-              <strong>Principal / Registrar</strong>
+              <strong>Principal</strong>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>{activeInstitution?.name}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (viewMode === 'TC' && viewStudent) {
+    const today = viewStudent.tc_issued_on || new Date().toISOString().slice(0, 10);
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('VIEW')}>
+            <ArrowLeft size={14} /> Back to Student Details
+          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {canEdit && viewStudent.status_code !== 'TC_ISSUED' && (
+              <button type="button" className="erp-btn-secondary" onClick={() => issueStudentTc(viewStudent)}>
+                <CheckCircle2 size={15} /> Confirm &amp; Issue TC
+              </button>
+            )}
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print Transfer Certificate
+            </button>
+          </div>
+        </div>
+
+        <div className="receipt-sheet">
+          <div className="receipt-header">
+            <div>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>{activeInstitution?.name}</h2>
+              <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                {activeInstitution?.city}, {activeInstitution?.state} • {activeInstitution?.phone} • {activeInstitution?.email}
+              </div>
+            </div>
+            <div style={{ textAlign: 'right', fontSize: 12.5 }}>
+              <div><strong>TC No:</strong> TC-{viewStudent.admission_no}</div>
+              <div><strong>Issue Date:</strong> {today}</div>
+            </div>
+          </div>
+
+          <h3 style={{ textAlign: 'center', margin: '16px 0', fontSize: 18, fontWeight: 800, textDecoration: 'underline', color: '#0f172a' }}>
+            TRANSFER &amp; LEAVING CERTIFICATE
+          </h3>
+
+          <div className="receipt-meta-grid">
+            <div><strong>Student Name:</strong> {viewStudent.full_name}</div>
+            <div><strong>Admission No:</strong> {viewStudent.admission_no}</div>
+            <div><strong>Parent Name:</strong> {viewStudent.parent_name}</div>
+            <div><strong>Date of Birth:</strong> {viewStudent.dob}</div>
+            <div><strong>Last Enrolled {programLabel}:</strong> {getProgramName(viewStudent.program_id)}</div>
+            <div><strong>{divisionLabel}:</strong> {getDivisionName(viewStudent.division_id)}</div>
+            <div><strong>Conduct &amp; Character:</strong> Good</div>
+            <div><strong>Fee Clearance:</strong> Settled</div>
+          </div>
+
+          <p style={{ fontSize: 13.5, lineHeight: 1.8, color: '#334155', margin: '16px 0' }}>
+            Certified that the above particulars correspond accurately with the Student Admission Register maintained by <strong>{activeInstitution?.name}</strong> and the student is granted an official Transfer Certificate upon parent request.
+          </p>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 44, paddingTop: 16, borderTop: '1px dashed #cbd5e1', fontSize: 13 }}>
+            <div>Class Teacher &amp; Office Clerk</div>
+            <div style={{ textAlign: 'right' }}>
+              <strong>Principal</strong>
               <div style={{ fontSize: 11.5, color: '#64748b' }}>{activeInstitution?.name}</div>
             </div>
           </div>
@@ -647,6 +768,9 @@ export default function StudentsModule() {
             <button type="button" className="erp-btn-secondary" onClick={() => setViewMode('BONAFIDE')}>
               <FileCheck size={14} /> Bonafide Certificate
             </button>
+            <button type="button" className="erp-btn-secondary" onClick={() => setViewMode('TC')}>
+              <FileText size={14} /> Transfer Certificate
+            </button>
             {canEdit && (
               <button type="button" className="erp-btn-secondary" onClick={() => openEdit(viewStudent)}>
                 <Edit3 size={14} /> Edit Student
@@ -660,10 +784,35 @@ export default function StudentsModule() {
 
         <div className="receipt-sheet">
           <div className="receipt-header">
-            <div>
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{activeInstitution?.name}</h2>
-              <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                {activeInstitution?.city}, {activeInstitution?.state} • STUDENT IDENTITY &amp; ACADEMIC PROFILE
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div
+                style={{
+                  width: 62,
+                  height: 62,
+                  borderRadius: 12,
+                  background: '#e0f2fe',
+                  color: '#0284c7',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 800,
+                  fontSize: 20,
+                  overflow: 'hidden',
+                  border: '2px solid #bae6fd',
+                  flexShrink: 0,
+                }}
+              >
+                {viewStudent.photo_url ? (
+                  <img src={viewStudent.photo_url} alt={viewStudent.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  (viewStudent.full_name || 'ST').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()
+                )}
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{activeInstitution?.name}</h2>
+                <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                  {activeInstitution?.city}, {activeInstitution?.state} • STUDENT IDENTITY &amp; ACADEMIC PROFILE
+                </div>
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -679,10 +828,21 @@ export default function StudentsModule() {
             <div><strong>{divisionLabel}:</strong> {getDivisionName(viewStudent.division_id)}</div>
             <div><strong>Date of Birth:</strong> {viewStudent.dob}</div>
             <div><strong>Gender:</strong> {viewStudent.gender}</div>
-            <div><strong>Parent / Guardian:</strong> {viewStudent.parent_name}</div>
+            <div><strong>Parent Name:</strong> {viewStudent.parent_name}</div>
             <div><strong>Parent WhatsApp:</strong> {viewStudent.parent_phone}</div>
             <div><strong>Email:</strong> {viewStudent.email || '-'}</div>
             <div><strong>Admission Status:</strong> <StatusBadge moduleKey="ADMISSION" statusCode={viewStudent.admission_status} /></div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+            {DOC_CHECKLIST_ITEMS.map((doc) => {
+              const verified = viewStudent.docs_verified?.[doc.key] ?? (doc.key !== 'previous_tc');
+              return (
+                <span key={doc.key} className={`erp-status-pill ${verified ? 'pill-green' : 'pill-slate'}`}>
+                  {verified ? '✓' : '○'} {doc.label}
+                </span>
+              );
+            })}
           </div>
 
           <div className="modern-kpi-grid" style={{ marginBottom: 18 }}>
@@ -790,7 +950,7 @@ export default function StudentsModule() {
           <div className="erp-form-group"><label className="erp-form-label">Date of Birth</label><input type="date" className="erp-form-input" value={form.dob || ''} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Student Email</label><input type="email" className="erp-form-input" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Parent Name *</label><input className="erp-form-input" required value={form.parent_name || ''} onChange={(e) => setForm({ ...form, parent_name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Parent WhatsApp / Phone *</label><input className="erp-form-input" required value={form.parent_phone || ''} onChange={(e) => setForm({ ...form, parent_phone: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Parent Phone *</label><input className="erp-form-input" required value={form.parent_phone || ''} onChange={(e) => setForm({ ...form, parent_phone: e.target.value })} /></div>
           <div className="erp-form-group">
             <label className="erp-form-label">Admission Status (Master)</label>
             <SearchableSelect options={admissionStatuses} value={form.admission_status || ''} onChange={(val) => setForm({ ...form, admission_status: val })} />
@@ -798,6 +958,41 @@ export default function StudentsModule() {
           <div className="erp-form-group">
             <label className="erp-form-label">Student Status (Master)</label>
             <SearchableSelect options={studentStatuses} value={form.status_code || ''} onChange={(val) => setForm({ ...form, status_code: val })} />
+          </div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Student ID Photo</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <label className="erp-btn-secondary erp-btn-sm" style={{ cursor: 'pointer' }}>
+                <Camera size={14} /> {form.photo_url ? 'Change Photo' : 'Upload Photo'}
+                <input type="file" accept="image/*" hidden onChange={handlePhotoUpload} />
+              </label>
+              {form.photo_url && (
+                <img src={form.photo_url} alt="Preview" style={{ width: 38, height: 38, borderRadius: 8, objectFit: 'cover', border: '1px solid #cbd5e1' }} />
+              )}
+            </div>
+          </div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="erp-form-label">Verified Admission Documents</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 4 }}>
+              {DOC_CHECKLIST_ITEMS.map((doc) => {
+                const checked = Boolean(form.docs_verified?.[doc.key]);
+                return (
+                  <label key={doc.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          docs_verified: { ...(prev.docs_verified || {}), [doc.key]: e.target.checked },
+                        }))
+                      }
+                    />
+                    <span>{doc.label}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
         </form>
       </div>
@@ -916,7 +1111,10 @@ export default function StudentsModule() {
                         <Eye size={14} />
                       </button>
                       {canEdit && (
-                        <button type="button" className="erp-btn-icon btn-edit" onClick={() => openEdit(stu)}><Edit3 size={14} /></button>
+                        <button type="button" className="erp-btn-icon btn-edit" title="Edit Student" onClick={() => openEdit(stu)}><Edit3 size={14} /></button>
+                      )}
+                      {canDelete && (
+                        <button type="button" className="erp-btn-icon btn-delete" title="Delete Student" onClick={() => handleDeleteStudent(stu)}><Trash2 size={14} /></button>
                       )}
                     </div>
                   </td>

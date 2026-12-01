@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Award, Download, Eye, Layers, Printer, Save, Ticket } from 'lucide-react';
+import { ArrowLeft, Award, Download, Edit3, Eye, Layers, Printer, Save, Ticket, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { EXAM_TYPES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
@@ -7,7 +7,7 @@ import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { exportToExcel } from '../utils/excel';
-import { showError, showSuccess } from '../utils/swal';
+import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
 
 function computeAutoGrade(marks, maxMarks) {
   const pct = maxMarks > 0 ? (Number(marks) / Number(maxMarks)) * 100 : 0;
@@ -61,6 +61,8 @@ export default function ExamsModule({ selectedChildId }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const [editingSchedId, setEditingSchedId] = useState(null);
+  const [editingMarkId, setEditingMarkId] = useState(null);
   const [markForm, setMarkForm] = useState({});
   const [schedForm, setSchedForm] = useState({});
   const [reportStudent, setReportStudent] = useState(null);
@@ -76,6 +78,7 @@ export default function ExamsModule({ selectedChildId }) {
   const [bulkScores, setBulkScores] = useState({});
 
   const canEdit = hasPermission('exams', 'create') || hasPermission('exams', 'edit');
+  const canDelete = hasPermission('exams', 'delete');
   const examStatuses = getStatusOptions(activeTenantId, 'EXAM', true);
   const schedStatuses = getStatusOptions(activeTenantId, 'EXAM_SCHEDULE', true);
 
@@ -127,6 +130,7 @@ export default function ExamsModule({ selectedChildId }) {
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
 
   const openAddSchedule = () => {
+    setEditingSchedId(null);
     setSchedForm({
       exam_type: 'MID_TERM',
       exam_name: 'Final Term Examination 2026',
@@ -142,14 +146,38 @@ export default function ExamsModule({ selectedChildId }) {
     setViewMode('ADD_SCHED');
   };
 
+  const openEditSchedule = (es) => {
+    setEditingSchedId(es.id);
+    setSchedForm({ ...es, exam_type: resolveExamType(es) });
+    setViewMode('ADD_SCHED');
+  };
+
   const saveSchedule = (e) => {
     e.preventDefault();
-    setExamSchedules((prev) => [{ ...schedForm, id: `ES-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
-    showSuccess('Exam Schedule Created');
+    if (editingSchedId) {
+      setExamSchedules((prev) => prev.map((item) => (item.id === editingSchedId ? { ...item, ...schedForm } : item)));
+      showSuccess('Exam Schedule Updated');
+    } else {
+      setExamSchedules((prev) => [{ ...schedForm, id: `ES-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+      showSuccess('Exam Schedule Created');
+    }
     setViewMode('LIST');
   };
 
+  const deleteSchedule = async (es) => {
+    const ok = await confirmAction({
+      title: `Delete "${es.exam_name}"?`,
+      text: 'This exam schedule slot will be removed.',
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setExamSchedules((prev) => prev.filter((item) => item.id !== es.id));
+    showToast('Schedule deleted', 'warning');
+  };
+
   const openAddMark = () => {
+    setEditingMarkId(null);
     setMarkForm({
       exam_type: 'MONTHLY',
       exam_name: 'December Monthly Test 2026',
@@ -163,12 +191,39 @@ export default function ExamsModule({ selectedChildId }) {
     setViewMode('ADD_MARK');
   };
 
+  const openEditMark = (row) => {
+    setEditingMarkId(row.id);
+    setMarkForm({ ...row, exam_type: resolveExamType(row) });
+    setViewMode('ADD_MARK');
+  };
+
   const saveMark = (e) => {
     e.preventDefault();
     const stu = tenantStudents.find((s) => s.id === markForm.student_id);
-    setExamMarks((prev) => [{ ...markForm, id: `EXM-${Date.now()}`, tenant_id: activeTenantId, program_id: stu?.program_id || '' }, ...prev]);
-    showSuccess('Exam Marks Recorded');
+    if (editingMarkId) {
+      setExamMarks((prev) =>
+        prev.map((m) =>
+          m.id === editingMarkId ? { ...m, ...markForm, program_id: stu?.program_id || m.program_id } : m
+        )
+      );
+      showSuccess('Exam Marks Updated');
+    } else {
+      setExamMarks((prev) => [{ ...markForm, id: `EXM-${Date.now()}`, tenant_id: activeTenantId, program_id: stu?.program_id || '' }, ...prev]);
+      showSuccess('Exam Marks Recorded');
+    }
     setViewMode('LIST');
+  };
+
+  const deleteMark = async (row) => {
+    const ok = await confirmAction({
+      title: 'Delete marks entry?',
+      text: `${row.exam_name} marks record will be removed.`,
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setExamMarks((prev) => prev.filter((m) => m.id !== row.id));
+    showToast('Marks entry deleted', 'warning');
   };
 
   const openBulkMarks = () => {
@@ -274,7 +329,7 @@ export default function ExamsModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Exams
             </button>
-            <h2 className="erp-card-title">Schedule Examination</h2>
+            <h2 className="erp-card-title">{editingSchedId ? 'Edit Exam Schedule' : 'Schedule Examination'}</h2>
           </div>
           <button type="submit" form="sched-full-form" className="erp-btn-primary"><Save size={15} /> Save Schedule</button>
         </div>
@@ -302,7 +357,7 @@ export default function ExamsModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Marks
             </button>
-            <h2 className="erp-card-title">Record Exam Marks</h2>
+            <h2 className="erp-card-title">{editingMarkId ? 'Edit Exam Marks' : 'Record Exam Marks'}</h2>
           </div>
           <button type="submit" form="exam-full-form" className="erp-btn-primary"><Save size={15} /> Save Marks</button>
         </div>
@@ -753,6 +808,7 @@ export default function ExamsModule({ selectedChildId }) {
                 <th>Room</th>
                 <th>Max / Pass</th>
                 <th>Status</th>
+                {(canEdit || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}
               </tr>
             ) : (
               <tr>
@@ -764,13 +820,13 @@ export default function ExamsModule({ selectedChildId }) {
                 <th>Marks</th>
                 <th>Grade</th>
                 <th>Result</th>
-                <th style={{ textAlign: 'right' }}>Report Card</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             )}
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={9} className="erp-empty-cell">No examination records found.</td></tr>
+              <tr><td colSpan={10} className="erp-empty-cell">No examination records found.</td></tr>
             ) : subTab === 'schedules' ? (
               paginatedRows.map((es) => (
                 <tr key={es.id}>
@@ -783,6 +839,22 @@ export default function ExamsModule({ selectedChildId }) {
                   <td>{es.room}</td>
                   <td>{es.max_marks} / {es.passing_marks}</td>
                   <td><StatusBadge moduleKey="EXAM_SCHEDULE" statusCode={es.status_code} /></td>
+                  {(canEdit || canDelete) && (
+                    <td>
+                      <div className="erp-actions-group">
+                        {canEdit && (
+                          <button type="button" className="erp-btn-icon btn-edit" title="Edit Schedule" onClick={() => openEditSchedule(es)}>
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Schedule" onClick={() => deleteSchedule(es)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))
             ) : (
@@ -805,7 +877,7 @@ export default function ExamsModule({ selectedChildId }) {
                         <button
                           type="button"
                           className="erp-btn-icon btn-view"
-                          title="Open Full-Page Multi-Exam Report Card"
+                          title="Open Multi-Exam Report Card"
                           onClick={() => {
                             setReportStudent(stu);
                             setReportExamType('');
@@ -814,6 +886,16 @@ export default function ExamsModule({ selectedChildId }) {
                         >
                           <Eye size={14} />
                         </button>
+                        {canEdit && (
+                          <button type="button" className="erp-btn-icon btn-edit" title="Edit Marks" onClick={() => openEditMark(row)}>
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Marks" onClick={() => deleteMark(row)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -1,10 +1,12 @@
 export const PERMISSION_MODULES = [
   { key: 'students', label: 'Student Admissions' },
   { key: 'attendance', label: 'Daily Attendance' },
+  { key: 'homework', label: 'Homework & Assignments' },
   { key: 'leaves', label: 'Leave Management' },
   { key: 'timetable', label: 'Timetable' },
   { key: 'exams', label: 'Examinations & Marks' },
   { key: 'fees', label: 'Fees & Invoices' },
+  { key: 'payroll', label: 'Staff Attendance & Payroll' },
   { key: 'library', label: 'Library' },
   { key: 'transport', label: 'Student Bus' },
   { key: 'sports', label: 'Sports & Clubs' },

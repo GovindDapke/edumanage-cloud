@@ -22,13 +22,18 @@ import {
   INITIAL_BUS_ALLOCATIONS,
   INITIAL_BUS_ROUTES,
   INITIAL_EXAM_SCHEDULES,
+  INITIAL_FEE_STRUCTURES,
+  INITIAL_HOMEWORK,
+  INITIAL_HOMEWORK_SUBMISSIONS,
   INITIAL_LIBRARY_BOOKS,
   INITIAL_LIBRARY_ISSUES,
+  INITIAL_PAYROLL,
   INITIAL_SPORTS_CLUBS,
   INITIAL_SPORTS_PARTICIPATIONS,
+  INITIAL_STAFF_ATTENDANCE,
 } from '../data/extraSeedData';
 
-const STORAGE_PREFIX = 'edumanage_v4_';
+const STORAGE_PREFIX = 'edumanage_v5_';
 
 function usePersistedState(key, initialValue) {
   const [state, setState] = useState(() => {
@@ -78,6 +83,11 @@ export function AppProvider({ children }) {
   const [sportsParticipations, setSportsParticipations] = usePersistedState('sportsParticipations', INITIAL_SPORTS_PARTICIPATIONS);
   const [notices, setNotices] = usePersistedState('notices', INITIAL_NOTICES);
   const [events, setEvents] = usePersistedState('events', INITIAL_EVENTS);
+  const [homework, setHomework] = usePersistedState('homework', INITIAL_HOMEWORK);
+  const [homeworkSubmissions, setHomeworkSubmissions] = usePersistedState('homeworkSubmissions', INITIAL_HOMEWORK_SUBMISSIONS);
+  const [staffAttendance, setStaffAttendance] = usePersistedState('staffAttendance', INITIAL_STAFF_ATTENDANCE);
+  const [payroll, setPayroll] = usePersistedState('payroll', INITIAL_PAYROLL);
+  const [feeStructures, setFeeStructures] = usePersistedState('feeStructures', INITIAL_FEE_STRUCTURES);
 
   const [currentUser, setCurrentUser] = usePersistedState('currentUser', null);
   const [superAdminSelectedTenantId, setSuperAdminSelectedTenantId] = useState('TENANT_ABC');
@@ -241,6 +251,11 @@ export function AppProvider({ children }) {
     setSportsParticipations(INITIAL_SPORTS_PARTICIPATIONS);
     setNotices(INITIAL_NOTICES);
     setEvents(INITIAL_EVENTS);
+    setHomework(INITIAL_HOMEWORK);
+    setHomeworkSubmissions(INITIAL_HOMEWORK_SUBMISSIONS);
+    setStaffAttendance(INITIAL_STAFF_ATTENDANCE);
+    setPayroll(INITIAL_PAYROLL);
+    setFeeStructures(INITIAL_FEE_STRUCTURES);
     setCurrentUser(null);
   };
 
@@ -306,6 +321,11 @@ export function AppProvider({ children }) {
         sportsParticipations, setSportsParticipations,
         notices, setNotices,
         events, setEvents,
+        homework, setHomework,
+        homeworkSubmissions, setHomeworkSubmissions,
+        staffAttendance, setStaffAttendance,
+        payroll, setPayroll,
+        feeStructures, setFeeStructures,
         currentUser,
         activeTenantId,
         activeInstitution,

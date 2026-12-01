@@ -1,38 +1,56 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Bell, CalendarDays, MessageSquare, Save } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarDays, Download, Edit3, MessageSquare, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
-import { showSuccess } from '../utils/swal';
+import { exportToExcel } from '../utils/excel';
+import { confirmAction, showSuccess, showToast } from '../utils/swal';
 
 export default function CommunicationModule({ mode = 'notices' }) {
   const { currentUser, activeTenantId, notices, setNotices, events, setEvents, hasPermission } = useApp();
 
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
+  const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [noticeForm, setNoticeForm] = useState({ title: '', target_role: 'ALL', channel: 'App + WhatsApp', message: '' });
+  const [noticeForm, setNoticeForm] = useState({ title: '', target_role: 'ALL', channel: 'WhatsApp', message: '' });
   const [eventForm, setEventForm] = useState({ title: '', event_type: 'Academic Event', date: '2026-12-20', description: '' });
 
-  const canCreate = hasPermission(mode === 'notices' ? 'notices' : 'events', 'create');
+  const modKey = mode === 'notices' ? 'notices' : 'events';
+  const canCreate = hasPermission(modKey, 'create');
+  const canEdit = hasPermission(modKey, 'edit') || canCreate;
+  const canDelete = hasPermission(modKey, 'delete');
 
   const list = useMemo(() => {
     const q = search.trim().toLowerCase();
     const base = mode === 'notices' ? notices.filter((n) => n.tenant_id === activeTenantId) : events.filter((e) => e.tenant_id === activeTenantId);
-    if (!q) return base;
-    return base.filter((item) => JSON.stringify(item).toLowerCase().includes(q));
-  }, [mode, notices, events, activeTenantId, search]);
+    return base
+      .filter((item) => mode !== 'events' || !categoryFilter || item.event_type === categoryFilter)
+      .filter((item) => !q || JSON.stringify(item).toLowerCase().includes(q));
+  }, [mode, notices, events, activeTenantId, categoryFilter, search]);
 
   const { rows: paginatedRows, safePage } = paginateItems(list, page, pageSize);
 
   const openCreate = () => {
+    setEditingId(null);
     if (mode === 'notices') {
-      setNoticeForm({ title: '', target_role: 'ALL', channel: 'App + WhatsApp', message: '' });
+      setNoticeForm({ title: '', target_role: 'ALL', channel: 'WhatsApp', message: '' });
     } else {
       setEventForm({ title: '', event_type: 'Academic Event', date: new Date().toISOString().slice(0, 10), description: '' });
+    }
+    setViewMode('FORM');
+  };
+
+  const openEdit = (item) => {
+    setEditingId(item.id);
+    if (mode === 'notices') {
+      setNoticeForm({ ...item });
+    } else {
+      setEventForm({ ...item });
     }
     setViewMode('FORM');
   };
@@ -40,13 +58,68 @@ export default function CommunicationModule({ mode = 'notices' }) {
   const handleSave = (e) => {
     e.preventDefault();
     if (mode === 'notices') {
-      setNotices((prev) => [{ ...noticeForm, id: `NTC-${Date.now()}`, tenant_id: activeTenantId, date: new Date().toISOString().slice(0, 10), posted_by: currentUser?.name }, ...prev]);
-      showSuccess('Notification Dispatched', `Broadcast queued via ${noticeForm.channel}.`);
+      if (editingId) {
+        setNotices((prev) => prev.map((n) => (n.id === editingId ? { ...noticeForm, id: editingId } : n)));
+        showSuccess('Notice Updated');
+      } else {
+        setNotices((prev) => [{ ...noticeForm, id: `NTC-${Date.now()}`, tenant_id: activeTenantId, date: new Date().toISOString().slice(0, 10), posted_by: currentUser?.name }, ...prev]);
+        showSuccess('Notification Dispatched', `Broadcast queued via ${noticeForm.channel}.`);
+      }
+    } else if (editingId) {
+      setEvents((prev) => prev.map((ev) => (ev.id === editingId ? { ...eventForm, id: editingId } : ev)));
+      showSuccess('Event Updated');
     } else {
       setEvents((prev) => [{ ...eventForm, id: `EVT-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
-      showSuccess('Event / Holiday Added');
+      showSuccess('Event Added');
     }
     setViewMode('LIST');
+  };
+
+  const handleDelete = async (item) => {
+    const ok = await confirmAction({
+      title: `Delete "${item.title}"?`,
+      text: 'This record will be removed.',
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    if (mode === 'notices') {
+      setNotices((prev) => prev.filter((n) => n.id !== item.id));
+    } else {
+      setEvents((prev) => prev.filter((ev) => ev.id !== item.id));
+    }
+    showToast('Deleted', 'warning');
+  };
+
+  const handleExport = () => {
+    if (mode === 'notices') {
+      exportToExcel({
+        fileName: 'notices_broadcasts',
+        sheetName: 'Notices',
+        columns: [
+          { header: 'Date', key: 'date' },
+          { header: 'Title', key: 'title' },
+          { header: 'Message', key: 'message' },
+          { header: 'Target Role', key: 'target_role' },
+          { header: 'Channel', key: 'channel' },
+          { header: 'Posted By', key: 'posted_by' },
+        ],
+        rows: list,
+      });
+    } else {
+      exportToExcel({
+        fileName: 'events_calendar',
+        sheetName: 'Events',
+        columns: [
+          { header: 'Date', key: 'date' },
+          { header: 'Title', key: 'title' },
+          { header: 'Category', key: 'event_type' },
+          { header: 'Description', key: 'description' },
+        ],
+        rows: list,
+      });
+    }
+    showSuccess('Exported to Excel');
   };
 
   if (viewMode === 'FORM') {
@@ -58,11 +131,13 @@ export default function CommunicationModule({ mode = 'notices' }) {
               <ArrowLeft size={14} /> Back
             </button>
             <h2 className="erp-card-title">
-              {mode === 'notices' ? 'Broadcast Notice / WhatsApp Alert' : 'Add Event / Official Holiday'}
+              {mode === 'notices'
+                ? editingId ? 'Edit Notice' : 'Broadcast Notice'
+                : editingId ? 'Edit Event' : 'Add Calendar Event'}
             </h2>
           </div>
           <button type="submit" form="comm-form" className="erp-btn-primary">
-            <Save size={15} /> Publish
+            <Save size={15} /> {editingId ? 'Save Changes' : 'Publish'}
           </button>
         </div>
 
@@ -75,11 +150,11 @@ export default function CommunicationModule({ mode = 'notices' }) {
               </div>
               <div className="erp-form-group">
                 <label className="erp-form-label">Target Audience *</label>
-                <SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Teachers Only' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} />
+                <SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Faculty Only' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} />
               </div>
               <div className="erp-form-group">
                 <label className="erp-form-label">Delivery Channel *</label>
-                <SearchableSelect options={[{ value: 'App + WhatsApp', label: 'In-App + WhatsApp' }, { value: 'WhatsApp', label: 'WhatsApp Only' }, { value: 'App + Email + WhatsApp', label: 'All Channels' }]} value={noticeForm.channel} onChange={(val) => setNoticeForm({ ...noticeForm, channel: val })} />
+                <SearchableSelect options={[{ value: 'WhatsApp', label: 'WhatsApp' }, { value: 'In-App', label: 'In-App Alert' }, { value: 'All Channels', label: 'All Channels' }]} value={noticeForm.channel} onChange={(val) => setNoticeForm({ ...noticeForm, channel: val })} />
               </div>
               <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
                 <label className="erp-form-label">Message *</label>
@@ -89,12 +164,12 @@ export default function CommunicationModule({ mode = 'notices' }) {
           ) : (
             <>
               <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
-                <label className="erp-form-label">Event / Holiday Title *</label>
+                <label className="erp-form-label">Event Title *</label>
                 <input className="erp-form-input" required value={eventForm.title} onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })} placeholder="e.g. Annual Sports Meet" />
               </div>
               <div className="erp-form-group">
                 <label className="erp-form-label">Category *</label>
-                <SearchableSelect options={[{ value: 'Academic Event', label: 'Academic Event' }, { value: 'Holiday', label: 'Official Holiday' }, { value: 'Placement', label: 'Placement / Seminar' }]} value={eventForm.event_type} onChange={(val) => setEventForm({ ...eventForm, event_type: val })} />
+                <SearchableSelect options={[{ value: 'Academic Event', label: 'Academic Event' }, { value: 'Holiday', label: 'Official Holiday' }, { value: 'Placement', label: 'Seminar' }]} value={eventForm.event_type} onChange={(val) => setEventForm({ ...eventForm, event_type: val })} />
               </div>
               <div className="erp-form-group">
                 <label className="erp-form-label">Date *</label>
@@ -116,15 +191,34 @@ export default function CommunicationModule({ mode = 'notices' }) {
       <div className="erp-card-header">
         <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {mode === 'notices' ? <Bell size={18} color="#0284c7" /> : <CalendarDays size={18} color="#0284c7" />}
-          {mode === 'notices' ? 'Notices, Announcements & WhatsApp Alerts' : 'Events & Holiday Calendar'}
+          {mode === 'notices' ? 'Notices & WhatsApp Alerts' : 'Events Calendar'}
         </h2>
+        <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={mode === 'notices' ? 'Search notices...' : 'Search events or holidays...'}
-        actionLabel={canCreate ? (mode === 'notices' ? 'Send Notice' : 'Add Event / Holiday') : ''}
+        searchPlaceholder={mode === 'notices' ? 'Search notices...' : 'Search events...'}
+        extraFilters={
+          mode === 'events' && (
+            <div style={{ minWidth: 180 }}>
+              <SearchableSelect
+                options={[
+                  { value: '', label: 'All Categories' },
+                  { value: 'Academic Event', label: 'Academic Event' },
+                  { value: 'Holiday', label: 'Official Holiday' },
+                  { value: 'Placement', label: 'Seminar' },
+                ]}
+                value={categoryFilter}
+                onChange={(val) => { setCategoryFilter(val); setPage(1); }}
+              />
+            </div>
+          )
+        }
+        actionLabel={canCreate ? (mode === 'notices' ? 'Send Notice' : 'Add Event') : ''}
         onAction={canCreate ? openCreate : null}
       />
 
@@ -132,14 +226,14 @@ export default function CommunicationModule({ mode = 'notices' }) {
         <table className="erp-table">
           <thead>
             {mode === 'notices' ? (
-              <tr><th>Date</th><th>Title &amp; Message</th><th>Target Audience</th><th>Channel</th><th>Posted By</th></tr>
+              <tr><th>Date</th><th>Title &amp; Message</th><th>Audience</th><th>Channel</th><th>Posted By</th>{(canEdit || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
             ) : (
-              <tr><th>Date</th><th>Event / Holiday</th><th>Category</th><th>Description</th></tr>
+              <tr><th>Date</th><th>Event</th><th>Category</th><th>Description</th>{(canEdit || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
             )}
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={5} className="erp-empty-cell">No records found.</td></tr>
+              <tr><td colSpan={6} className="erp-empty-cell">No records found.</td></tr>
             ) : mode === 'notices' ? (
               paginatedRows.map((n) => (
                 <tr key={n.id}>
@@ -151,6 +245,22 @@ export default function CommunicationModule({ mode = 'notices' }) {
                   <td><span className="erp-status-pill pill-blue">{n.target_role}</span></td>
                   <td><span className="erp-status-pill pill-teal"><MessageSquare size={11} style={{ marginRight: 4, verticalAlign: 'middle' }} />{n.channel}</span></td>
                   <td>{n.posted_by}</td>
+                  {(canEdit || canDelete) && (
+                    <td>
+                      <div className="erp-actions-group">
+                        {canEdit && (
+                          <button type="button" className="erp-btn-icon btn-edit" title="Edit Notice" onClick={() => openEdit(n)}>
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Notice" onClick={() => handleDelete(n)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))
             ) : (
@@ -160,6 +270,22 @@ export default function CommunicationModule({ mode = 'notices' }) {
                   <td><strong>{ev.title}</strong></td>
                   <td><span className="erp-status-pill pill-purple">{ev.event_type}</span></td>
                   <td>{ev.description}</td>
+                  {(canEdit || canDelete) && (
+                    <td>
+                      <div className="erp-actions-group">
+                        {canEdit && (
+                          <button type="button" className="erp-btn-icon btn-edit" title="Edit Event" onClick={() => openEdit(ev)}>
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Event" onClick={() => handleDelete(ev)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))
             )}

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, PlaneTakeoff, Save } from 'lucide-react';
+import { ArrowLeft, Download, PlaneTakeoff, Save } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
 import { showSuccess, showToast } from '../utils/swal';
 
 export default function LeavesModule({ selectedChildId }) {
@@ -93,7 +94,7 @@ export default function LeavesModule({ selectedChildId }) {
             <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
               <label className="erp-form-label">Applicant (leave as Self for Staff Leave)</label>
               <SearchableSelect
-                options={[{ value: '', label: `${currentUser?.name} (Self / Staff)` }, ...tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))]}
+                options={[{ value: '', label: `${currentUser?.name} (Self)` }, ...tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))]}
                 value={form.applicant_id}
                 onChange={(val) => setForm({ ...form, applicant_id: val })}
               />
@@ -114,6 +115,28 @@ export default function LeavesModule({ selectedChildId }) {
           <PlaneTakeoff size={18} color="#0284c7" />
           Student &amp; Staff Leave Management
         </h2>
+        <button
+          type="button"
+          className="erp-btn-secondary erp-btn-sm"
+          onClick={() => {
+            exportToExcel({
+              fileName: 'leave_requests',
+              sheetName: 'Leaves',
+              columns: [
+                { header: 'Applicant', key: 'applicant_name' },
+                { header: 'Type', key: 'applicant_type' },
+                { header: 'From', key: 'from_date' },
+                { header: 'To', key: 'to_date' },
+                { header: 'Reason', key: 'reason' },
+                { header: 'Status', key: 'status_code' },
+              ],
+              rows: filtered,
+            });
+            showSuccess('Leave Requests Exported');
+          }}
+        >
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <DataToolbar

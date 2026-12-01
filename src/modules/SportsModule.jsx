@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Save, Trophy } from 'lucide-react';
+import { ArrowLeft, Download, Edit3, Save, Trash2, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
-import { showSuccess, showToast } from '../utils/swal';
+import { exportToExcel } from '../utils/excel';
+import { confirmAction, showSuccess, showToast } from '../utils/swal';
 
 export default function SportsModule({ selectedChildId }) {
   const {
@@ -27,10 +28,13 @@ export default function SportsModule({ selectedChildId }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const [editingClubId, setEditingClubId] = useState(null);
+  const [editingPartId, setEditingPartId] = useState(null);
   const [clubForm, setClubForm] = useState({});
   const [partForm, setPartForm] = useState({});
 
   const canManage = hasPermission('sports', 'create') || hasPermission('sports', 'edit');
+  const canDelete = hasPermission('sports', 'delete');
   const sportsStatuses = getStatusOptions(activeTenantId, 'SPORTS', true);
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantClubs = sportsClubs.filter((c) => c.tenant_id === activeTenantId);
@@ -64,18 +68,43 @@ export default function SportsModule({ selectedChildId }) {
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
 
   const openAddClub = () => {
-    setClubForm({ name: '', category: 'Outdoor Sport', coach_name: '', schedule: 'Mon / Wed • 4:00 PM', venue: 'Main Ground', max_seats: 25, is_active: true });
+    setEditingClubId(null);
+    setClubForm({ name: '', category: 'Outdoor Sport', coach_name: '', schedule: 'Mon, Wed • 4:00 PM', venue: 'Main Ground', max_seats: 25, is_active: true });
+    setViewMode('CLUB_FORM');
+  };
+
+  const openEditClub = (c) => {
+    setEditingClubId(c.id);
+    setClubForm({ ...c });
     setViewMode('CLUB_FORM');
   };
 
   const saveClub = (e) => {
     e.preventDefault();
-    setSportsClubs((prev) => [{ ...clubForm, id: `SP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
-    showSuccess('Sport / Club Added');
+    if (editingClubId) {
+      setSportsClubs((prev) => prev.map((c) => (c.id === editingClubId ? { ...c, ...clubForm } : c)));
+      showSuccess('Club Updated');
+    } else {
+      setSportsClubs((prev) => [{ ...clubForm, id: `SP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+      showSuccess('Club Added');
+    }
     setViewMode('LIST');
   };
 
+  const deleteClub = async (c) => {
+    const ok = await confirmAction({
+      title: `Delete "${c.name}"?`,
+      text: 'This club record will be removed.',
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setSportsClubs((prev) => prev.filter((item) => item.id !== c.id));
+    showToast('Club deleted', 'warning');
+  };
+
   const openAddParticipant = () => {
+    setEditingPartId(null);
     setPartForm({
       sport_id: tenantClubs[0]?.id || '',
       student_id: tenantStudents[0]?.id || '',
@@ -86,16 +115,71 @@ export default function SportsModule({ selectedChildId }) {
     setViewMode('PART_FORM');
   };
 
+  const openEditParticipant = (p) => {
+    setEditingPartId(p.id);
+    setPartForm({ ...p });
+    setViewMode('PART_FORM');
+  };
+
   const saveParticipant = (e) => {
     e.preventDefault();
-    setSportsParticipations((prev) => [{ ...partForm, id: `SPP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
-    showSuccess('Student Enrolled in Sport / Club');
+    if (editingPartId) {
+      setSportsParticipations((prev) => prev.map((p) => (p.id === editingPartId ? { ...p, ...partForm } : p)));
+      showSuccess('Enrollment Updated');
+    } else {
+      setSportsParticipations((prev) => [{ ...partForm, id: `SPP-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+      showSuccess('Student Enrolled in Club');
+    }
     setViewMode('LIST');
+  };
+
+  const deleteParticipant = async (p) => {
+    const ok = await confirmAction({
+      title: 'Remove enrollment?',
+      text: 'This student sports enrollment will be removed.',
+      confirmButtonText: 'Yes, Remove',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setSportsParticipations((prev) => prev.filter((item) => item.id !== p.id));
+    showToast('Enrollment removed', 'warning');
   };
 
   const updateSportStatus = (id, statusCode) => {
     setSportsParticipations((prev) => prev.map((p) => (p.id === id ? { ...p, status_code: statusCode } : p)));
     showToast('Sports status updated');
+  };
+
+  const handleExport = () => {
+    if (subTab === 'clubs') {
+      exportToExcel({
+        fileName: 'sports_clubs',
+        sheetName: 'Clubs',
+        columns: [
+          { header: 'Club Name', key: 'name' },
+          { header: 'Category', key: 'category' },
+          { header: 'Coach', key: 'coach_name' },
+          { header: 'Schedule', key: 'schedule' },
+          { header: 'Venue', key: 'venue' },
+          { header: 'Max Seats', key: 'max_seats' },
+        ],
+        rows: filteredClubs,
+      });
+    } else {
+      exportToExcel({
+        fileName: 'sports_participants',
+        sheetName: 'Participation',
+        columns: [
+          { header: 'Student', get: (r) => tenantStudents.find((s) => s.id === r.student_id)?.full_name || r.student_id },
+          { header: 'Club', get: (r) => tenantClubs.find((c) => c.id === r.sport_id)?.name || r.sport_id },
+          { header: 'Position', key: 'role_position' },
+          { header: 'Achievement', key: 'achievement' },
+          { header: 'Status', key: 'status_code' },
+        ],
+        rows: filteredParticipants,
+      });
+    }
+    showSuccess('Exported to Excel');
   };
 
   if (viewMode === 'CLUB_FORM') {
@@ -106,19 +190,19 @@ export default function SportsModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Clubs
             </button>
-            <h2 className="erp-card-title">Add Sport / Extra-Curricular Club</h2>
+            <h2 className="erp-card-title">{editingClubId ? 'Edit Club' : 'Add Activity Club'}</h2>
           </div>
           <button type="submit" form="club-form" className="erp-btn-primary">
-            <Save size={15} /> Save Club
+            <Save size={15} /> {editingClubId ? 'Update Club' : 'Save Club'}
           </button>
         </div>
 
         <form id="club-form" onSubmit={saveClub} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Sport / Club Name *</label><input className="erp-form-input" required value={clubForm.name || ''} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Outdoor Sport', label: 'Outdoor Sport' }, { value: 'Court Sport', label: 'Court Sport' }, { value: 'Indoor / STEM', label: 'Indoor / STEM' }]} value={clubForm.category || 'Outdoor Sport'} onChange={(val) => setClubForm({ ...clubForm, category: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Coach / Mentor *</label><input className="erp-form-input" required value={clubForm.coach_name || ''} onChange={(e) => setClubForm({ ...clubForm, coach_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Club Name *</label><input className="erp-form-input" required value={clubForm.name || ''} onChange={(e) => setClubForm({ ...clubForm, name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Outdoor Sport', label: 'Outdoor Sport' }, { value: 'Court Sport', label: 'Court Sport' }, { value: 'Indoor STEM', label: 'Indoor STEM' }]} value={clubForm.category || 'Outdoor Sport'} onChange={(val) => setClubForm({ ...clubForm, category: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Coach *</label><input className="erp-form-input" required value={clubForm.coach_name || ''} onChange={(e) => setClubForm({ ...clubForm, coach_name: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Schedule</label><input className="erp-form-input" value={clubForm.schedule || ''} onChange={(e) => setClubForm({ ...clubForm, schedule: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Venue / Ground</label><input className="erp-form-input" value={clubForm.venue || ''} onChange={(e) => setClubForm({ ...clubForm, venue: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Venue</label><input className="erp-form-input" value={clubForm.venue || ''} onChange={(e) => setClubForm({ ...clubForm, venue: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Max Seats</label><input type="number" className="erp-form-input" value={clubForm.max_seats || 25} onChange={(e) => setClubForm({ ...clubForm, max_seats: Number(e.target.value) })} /></div>
         </form>
       </div>
@@ -133,18 +217,18 @@ export default function SportsModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Participation
             </button>
-            <h2 className="erp-card-title">Enroll Student in Sport / Club</h2>
+            <h2 className="erp-card-title">{editingPartId ? 'Edit Enrollment' : 'Enroll Student in Club'}</h2>
           </div>
           <button type="submit" form="part-form" className="erp-btn-primary">
-            <Save size={15} /> Enroll Student
+            <Save size={15} /> {editingPartId ? 'Update Enrollment' : 'Enroll Student'}
           </button>
         </div>
 
         <form id="part-form" onSubmit={saveParticipant} className="erp-form-grid">
-          <div className="erp-form-group"><label className="erp-form-label">Sport / Club *</label><SearchableSelect options={tenantClubs.map((c) => ({ value: c.id, label: c.name, sublabel: c.category }))} value={partForm.sport_id || ''} onChange={(val) => setPartForm({ ...partForm, sport_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Club *</label><SearchableSelect options={tenantClubs.map((c) => ({ value: c.id, label: c.name, sublabel: c.category }))} value={partForm.sport_id || ''} onChange={(val) => setPartForm({ ...partForm, sport_id: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={partForm.student_id || ''} onChange={(val) => setPartForm({ ...partForm, student_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Role / Position</label><input className="erp-form-input" value={partForm.role_position || ''} onChange={(e) => setPartForm({ ...partForm, role_position: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Achievement / Medal</label><input className="erp-form-input" value={partForm.achievement || ''} onChange={(e) => setPartForm({ ...partForm, achievement: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Position</label><input className="erp-form-input" value={partForm.role_position || ''} onChange={(e) => setPartForm({ ...partForm, role_position: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Achievement</label><input className="erp-form-input" value={partForm.achievement || ''} onChange={(e) => setPartForm({ ...partForm, achievement: e.target.value })} /></div>
           <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Status (Master)</label><SearchableSelect options={sportsStatuses} value={partForm.status_code || ''} onChange={(val) => setPartForm({ ...partForm, status_code: val })} /></div>
         </form>
       </div>
@@ -156,8 +240,11 @@ export default function SportsModule({ selectedChildId }) {
       <div className="erp-card-header">
         <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Trophy size={18} color="#0284c7" />
-          Sports, Athletics &amp; Extra-Curricular Clubs
+          Sports &amp; Activity Clubs
         </h2>
+        <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
+          <Download size={14} /> Export Excel
+        </button>
       </div>
 
       <div className="erp-tabs">
@@ -172,11 +259,11 @@ export default function SportsModule({ selectedChildId }) {
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={subTab === 'clubs' ? 'Search sport, coach, category...' : 'Search student, sport, achievement...'}
+        searchPlaceholder={subTab === 'clubs' ? 'Search club, coach, category...' : 'Search student, club, achievement...'}
         statusOptions={subTab === 'participants' ? sportsStatuses : []}
         statusValue={statusFilter}
         onStatusChange={subTab === 'participants' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
-        actionLabel={canManage ? (subTab === 'clubs' ? 'Add Sport / Club' : 'Enroll Student') : ''}
+        actionLabel={canManage ? (subTab === 'clubs' ? 'Add Club' : 'Enroll Student') : ''}
         onAction={canManage ? (subTab === 'clubs' ? openAddClub : openAddParticipant) : null}
       />
 
@@ -185,27 +272,28 @@ export default function SportsModule({ selectedChildId }) {
           <thead>
             {subTab === 'clubs' ? (
               <tr>
-                <th>Sport / Club</th>
+                <th>Club</th>
                 <th>Category</th>
                 <th>Coach</th>
                 <th>Schedule</th>
                 <th>Venue</th>
                 <th>Seats</th>
+                {(canManage || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}
               </tr>
             ) : (
               <tr>
                 <th>Student</th>
-                <th>Sport / Club</th>
+                <th>Club</th>
                 <th>Position</th>
                 <th>Achievement</th>
                 <th>Status</th>
-                {canManage && <th style={{ textAlign: 'right' }}>Update</th>}
+                {(canManage || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}
               </tr>
             )}
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={6} className="erp-empty-cell">No sports records found.</td></tr>
+              <tr><td colSpan={7} className="erp-empty-cell">No sports records found.</td></tr>
             ) : subTab === 'clubs' ? (
               paginatedRows.map((c) => (
                 <tr key={c.id}>
@@ -215,6 +303,22 @@ export default function SportsModule({ selectedChildId }) {
                   <td>{c.schedule}</td>
                   <td>{c.venue}</td>
                   <td>{c.max_seats}</td>
+                  {(canManage || canDelete) && (
+                    <td>
+                      <div className="erp-actions-group">
+                        {canManage && (
+                          <button type="button" className="erp-btn-icon btn-edit" title="Edit Club" onClick={() => openEditClub(c)}>
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Club" onClick={() => deleteClub(c)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))
             ) : (
@@ -231,9 +335,25 @@ export default function SportsModule({ selectedChildId }) {
                     <td>{p.role_position || '-'}</td>
                     <td>{p.achievement || '-'}</td>
                     <td><StatusBadge moduleKey="SPORTS" statusCode={p.status_code} /></td>
-                    {canManage && (
-                      <td style={{ textAlign: 'right', minWidth: 180 }}>
-                        <SearchableSelect options={sportsStatuses} value={p.status_code} onChange={(val) => updateSportStatus(p.id, val)} />
+                    {(canManage || canDelete) && (
+                      <td>
+                        <div className="erp-actions-group">
+                          {canManage && (
+                            <div style={{ minWidth: 150 }}>
+                              <SearchableSelect options={sportsStatuses} value={p.status_code} onChange={(val) => updateSportStatus(p.id, val)} />
+                            </div>
+                          )}
+                          {canManage && (
+                            <button type="button" className="erp-btn-icon btn-edit" title="Edit Enrollment" onClick={() => openEditParticipant(p)}>
+                              <Edit3 size={14} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button type="button" className="erp-btn-icon btn-delete" title="Remove Enrollment" onClick={() => deleteParticipant(p)}>
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>

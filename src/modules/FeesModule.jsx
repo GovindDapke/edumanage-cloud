@@ -1,19 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, CreditCard, Download, Eye, IndianRupee, Layers, Printer, Receipt, Save } from 'lucide-react';
+import { ArrowLeft, Bell, CreditCard, Download, Eye, IndianRupee, Layers, Printer, Receipt, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { exportToExcel } from '../utils/excel';
-import { showError, showSuccess } from '../utils/swal';
+import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
 
 const PAYMENT_MODES = [
-  { value: 'UPI / Online', label: 'UPI / Online' },
+  { value: 'UPI', label: 'UPI' },
   { value: 'Cash', label: 'Cash Counter' },
-  { value: 'Card', label: 'Debit / Credit Card' },
-  { value: 'NetBanking', label: 'NetBanking / NEFT' },
-  { value: 'Cheque', label: 'Cheque / DD' },
+  { value: 'Card', label: 'Card' },
+  { value: 'NetBanking', label: 'NetBanking' },
+  { value: 'Cheque', label: 'Cheque' },
 ];
 
 export default function FeesModule({ selectedChildId }) {
@@ -28,16 +28,26 @@ export default function FeesModule({ selectedChildId }) {
     setFees,
     feeReceipts,
     setFeeReceipts,
+    feeStructures,
+    setFeeStructures,
     getStatusOptions,
     hasPermission,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'dues' | 'receipts'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'BULK' | 'PAY' | 'RECEIPT'
+  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'dues' | 'receipts' | 'structures'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'BULK' | 'PAY' | 'RECEIPT' | 'STRUCTURE'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [structForm, setStructForm] = useState({
+    program_id: '',
+    fee_head: 'Tuition Fee',
+    amount: 18500,
+    due_day: '2026-12-20',
+    frequency: 'Term',
+  });
 
   const [bulkForm, setBulkForm] = useState({
     program_id: '',
@@ -53,6 +63,7 @@ export default function FeesModule({ selectedChildId }) {
     fee_head: 'Term 2 Tuition Fee',
     due_date: '2026-12-20',
     amount: 18000,
+    discount_amount: 0,
     paid_amount: 0,
     status_code: 'PENDING',
     payment_mode: '-',
@@ -61,7 +72,7 @@ export default function FeesModule({ selectedChildId }) {
   const [payTarget, setPayTarget] = useState(null);
   const [payForm, setPayForm] = useState({
     pay_amount: 0,
-    payment_mode: 'UPI / Online',
+    payment_mode: 'UPI',
     payment_date: new Date().toISOString().slice(0, 10),
     transaction_ref: '',
     remarks: '',
@@ -69,6 +80,9 @@ export default function FeesModule({ selectedChildId }) {
   const [activeReceipt, setActiveReceipt] = useState(null);
 
   const canManage = hasPermission('fees', 'create');
+  const canDelete = hasPermission('fees', 'delete');
+  const programLabel = activeInstitution?.program_label || 'Class';
+  const divisionLabel = activeInstitution?.division_label || 'Section';
   const feeStatuses = getStatusOptions(activeTenantId, 'FEE', true);
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantPrograms = programs.filter((p) => p.tenant_id === activeTenantId && p.is_active);
@@ -126,7 +140,23 @@ export default function FeesModule({ selectedChildId }) {
       });
   }, [feeReceipts, activeTenantId, currentUser, selectedChildId, tenantStudents, search]);
 
-  const activeList = subTab === 'receipts' ? filteredReceipts : filteredInvoices;
+  const filteredStructures = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return feeStructures
+      .filter((fs) => fs.tenant_id === activeTenantId)
+      .filter((fs) => {
+        if (!q) return true;
+        const progName = tenantPrograms.find((p) => p.id === fs.program_id)?.name || '';
+        return fs.fee_head.toLowerCase().includes(q) || progName.toLowerCase().includes(q) || (fs.frequency || '').toLowerCase().includes(q);
+      });
+  }, [feeStructures, activeTenantId, search, tenantPrograms]);
+
+  const activeList =
+    subTab === 'receipts'
+      ? filteredReceipts
+      : subTab === 'structures'
+      ? filteredStructures
+      : filteredInvoices;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
 
   const openBulkGenerate = () => {
@@ -230,6 +260,7 @@ export default function FeesModule({ selectedChildId }) {
       fee_head: 'Term 3 Tuition Fee',
       due_date: '2027-01-15',
       amount: 18500,
+      discount_amount: 0,
       paid_amount: 0,
       status_code: feeStatuses.find((s) => s.value === 'PENDING')?.value || feeStatuses[0]?.value || 'PENDING',
       payment_mode: '-',
@@ -239,17 +270,79 @@ export default function FeesModule({ selectedChildId }) {
 
   const handleSaveInvoice = (e) => {
     e.preventDefault();
+    const gross = Number(form.amount || 0);
+    const disc = Math.max(0, Number(form.discount_amount || 0));
+    const netAmount = Math.max(0, gross - disc);
     setFees((prev) => [
       {
         ...form,
+        gross_amount: gross,
+        discount_amount: disc,
+        amount: netAmount,
         id: `FEE-${Date.now()}`,
         tenant_id: activeTenantId,
         invoice_no: `INV-${Date.now().toString().slice(-5)}`,
       },
       ...prev,
     ]);
-    showSuccess('Fee Invoice Created');
+    showSuccess('Fee Invoice Created', disc > 0 ? `Net payable ₹${netAmount.toLocaleString('en-IN')} after ₹${disc} concession.` : '');
     setViewMode('LIST');
+  };
+
+  const handleDeleteInvoice = async (inv) => {
+    const ok = await confirmAction({
+      title: `Delete ${inv.invoice_no}?`,
+      text: `Fee invoice "${inv.fee_head}" will be removed.`,
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setFees((prev) => prev.filter((f) => f.id !== inv.id));
+    showToast(`${inv.invoice_no} deleted`, 'warning');
+  };
+
+  const handleSaveStructure = (e) => {
+    e.preventDefault();
+    setFeeStructures((prev) => [
+      { ...structForm, id: `FS-${Date.now()}`, tenant_id: activeTenantId, amount: Number(structForm.amount) },
+      ...prev,
+    ]);
+    showSuccess('Fee Structure Saved', `${structForm.fee_head} added.`);
+    setViewMode('LIST');
+  };
+
+  const handleDeleteStructure = async (fs) => {
+    const ok = await confirmAction({
+      title: `Delete ${fs.fee_head}?`,
+      text: 'This fee structure template will be removed.',
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#ef4444',
+    });
+    if (!ok) return;
+    setFeeStructures((prev) => prev.filter((item) => item.id !== fs.id));
+    showToast('Fee structure deleted', 'warning');
+  };
+
+  const applyStructureToBulk = (fs) => {
+    setBulkForm({
+      program_id: fs.program_id,
+      division_id: '',
+      fee_head: fs.fee_head,
+      amount: fs.amount,
+      due_date: fs.due_day || '2026-12-20',
+      skip_existing: true,
+    });
+    setViewMode('BULK');
+  };
+
+  const sendFeeReminder = (invList) => {
+    const targets = Array.isArray(invList) ? invList : [invList];
+    const validTargets = targets.filter((f) => Number(f.amount || 0) > Number(f.paid_amount || 0));
+    if (validTargets.length === 0) return;
+    showSuccess(
+      'Fee Reminder Sent',
+      `WhatsApp & SMS payment reminder dispatched for ${validTargets.length} pending invoice(s).`
+    );
   };
 
   const openPayScreen = (inv) => {
@@ -257,7 +350,7 @@ export default function FeesModule({ selectedChildId }) {
     setPayTarget(inv);
     setPayForm({
       pay_amount: balance,
-      payment_mode: 'UPI / Online',
+      payment_mode: 'UPI',
       payment_date: new Date().toISOString().slice(0, 10),
       transaction_ref: `TXN-${Date.now().toString().slice(-6)}`,
       remarks: 'Fee installment payment',
@@ -323,6 +416,38 @@ export default function FeesModule({ selectedChildId }) {
     }
   };
 
+  // FULL-PAGE CREATE FEE STRUCTURE
+  if (viewMode === 'STRUCTURE') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Fees
+            </button>
+            <h2 className="erp-card-title">Add Class Fee Structure</h2>
+          </div>
+          <button type="submit" form="fee-struct-form" className="erp-btn-primary">
+            <Save size={15} /> Save Structure
+          </button>
+        </div>
+        <form id="fee-struct-form" onSubmit={handleSaveStructure} className="erp-form-grid">
+          <div className="erp-form-group">
+            <label className="erp-form-label">{programLabel} *</label>
+            <SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={structForm.program_id} onChange={(val) => setStructForm({ ...structForm, program_id: val })} />
+          </div>
+          <div className="erp-form-group"><label className="erp-form-label">Fee Head *</label><input className="erp-form-input" required value={structForm.fee_head} onChange={(e) => setStructForm({ ...structForm, fee_head: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Amount (₹) *</label><input type="number" min={1} className="erp-form-input" required value={structForm.amount} onChange={(e) => setStructForm({ ...structForm, amount: Number(e.target.value) })} /></div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Frequency *</label>
+            <SearchableSelect options={[{ value: 'Monthly', label: 'Monthly' }, { value: 'Term', label: 'Term' }, { value: 'Semester', label: 'Semester' }, { value: 'Annual', label: 'Annual' }]} value={structForm.frequency} onChange={(val) => setStructForm({ ...structForm, frequency: val })} />
+          </div>
+          <div className="erp-form-group"><label className="erp-form-label">Default Due Date *</label><input type="date" className="erp-form-input" required value={structForm.due_day} onChange={(e) => setStructForm({ ...structForm, due_day: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
   // FULL-PAGE BULK CLASS FEE GENERATION
   if (viewMode === 'BULK') {
     const bulkTargets = tenantStudents.filter(
@@ -338,7 +463,7 @@ export default function FeesModule({ selectedChildId }) {
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
               <ArrowLeft size={14} /> Back to Fees
             </button>
-            <h2 className="erp-card-title">Bulk Generate Fee Invoices by Class / Section</h2>
+            <h2 className="erp-card-title">Bulk Generate Class Invoices</h2>
           </div>
           <button type="submit" form="bulk-fee-form" className="erp-btn-primary">
             <Layers size={15} /> Generate for {bulkTargets.length} Student(s)
@@ -347,23 +472,23 @@ export default function FeesModule({ selectedChildId }) {
 
         <form id="bulk-fee-form" onSubmit={handleBulkGenerate} className="erp-form-grid">
           <div className="erp-form-group">
-            <label className="erp-form-label">{activeInstitution?.program_label || 'Class / Course'}</label>
+            <label className="erp-form-label">{programLabel}</label>
             <SearchableSelect
-              options={[{ value: '', label: `All ${activeInstitution?.program_label || 'Classes'}` }, ...tenantPrograms.map((p) => ({ value: p.id, label: p.name }))]}
+              options={[{ value: '', label: `All ${programLabel}s` }, ...tenantPrograms.map((p) => ({ value: p.id, label: p.name }))]}
               value={bulkForm.program_id}
               onChange={(val) => setBulkForm({ ...bulkForm, program_id: val, division_id: '' })}
             />
           </div>
           <div className="erp-form-group">
-            <label className="erp-form-label">{activeInstitution?.division_label || 'Section / Semester'}</label>
+            <label className="erp-form-label">{divisionLabel}</label>
             <SearchableSelect
-              options={[{ value: '', label: `All ${activeInstitution?.division_label || 'Sections'}` }, ...availableDivs.map((d) => ({ value: d.id, label: d.name }))]}
+              options={[{ value: '', label: `All ${divisionLabel}s` }, ...availableDivs.map((d) => ({ value: d.id, label: d.name }))]}
               value={bulkForm.division_id}
               onChange={(val) => setBulkForm({ ...bulkForm, division_id: val })}
             />
           </div>
           <div className="erp-form-group">
-            <label className="erp-form-label">Fee Head / Template Name *</label>
+            <label className="erp-form-label">Fee Head *</label>
             <input className="erp-form-input" required value={bulkForm.fee_head} onChange={(e) => setBulkForm({ ...bulkForm, fee_head: e.target.value })} />
           </div>
           <div className="erp-form-group">
@@ -403,7 +528,8 @@ export default function FeesModule({ selectedChildId }) {
         <form id="fee-full-form" onSubmit={handleSaveInvoice} className="erp-form-grid">
           <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={form.student_id} onChange={(val) => setForm({ ...form, student_id: val })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Fee Head *</label><input className="erp-form-input" required value={form.fee_head} onChange={(e) => setForm({ ...form, fee_head: e.target.value })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Amount (₹) *</label><input type="number" className="erp-form-input" required value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Gross Amount (₹) *</label><input type="number" className="erp-form-input" required value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Concession Discount (₹)</label><input type="number" min={0} className="erp-form-input" value={form.discount_amount || 0} onChange={(e) => setForm({ ...form, discount_amount: Number(e.target.value) })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Due Date *</label><input type="date" className="erp-form-input" required value={form.due_date} onChange={(e) => setForm({ ...form, due_date: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Status</label><SearchableSelect options={feeStatuses} value={form.status_code} onChange={(val) => setForm({ ...form, status_code: val })} /></div>
         </form>
@@ -592,6 +718,11 @@ export default function FeesModule({ selectedChildId }) {
           <button type="button" className="erp-btn-secondary" onClick={handleExportFees}>
             <Download size={15} /> Export Excel
           </button>
+          {canManage && subTab === 'dues' && dueCount > 0 && (
+            <button type="button" className="erp-btn-secondary" onClick={() => sendFeeReminder(filteredInvoices)}>
+              <Bell size={15} /> Remind Defaulters
+            </button>
+          )}
           {canManage && (
             <button type="button" className="erp-btn-secondary" onClick={openBulkGenerate}>
               <Layers size={15} /> Bulk Class Fee
@@ -613,7 +744,7 @@ export default function FeesModule({ selectedChildId }) {
           className={`erp-tab-btn ${subTab === 'dues' ? 'active' : ''}`}
           onClick={() => { setSubTab('dues'); setPage(1); setSearch(''); }}
         >
-          Pending Dues / Defaulters ({dueCount})
+          Pending Dues ({dueCount})
         </button>
         <button
           type="button"
@@ -622,23 +753,68 @@ export default function FeesModule({ selectedChildId }) {
         >
           Payment Receipts ({filteredReceipts.length})
         </button>
+        {canManage && (
+          <button
+            type="button"
+            className={`erp-tab-btn ${subTab === 'structures' ? 'active' : ''}`}
+            onClick={() => { setSubTab('structures'); setPage(1); setSearch(''); }}
+          >
+            Fee Structures ({filteredStructures.length})
+          </button>
+        )}
       </div>
 
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={subTab !== 'receipts' ? 'Search invoice no, student, fee head...' : 'Search receipt no, invoice no, student...'}
-        statusOptions={subTab !== 'receipts' ? feeStatuses : []}
+        searchPlaceholder={
+          subTab === 'receipts'
+            ? 'Search receipt no, invoice no, student...'
+            : subTab === 'structures'
+            ? 'Search fee structure, class, frequency...'
+            : 'Search invoice no, student, fee head...'
+        }
+        statusOptions={subTab === 'invoices' || subTab === 'dues' ? feeStatuses : []}
         statusValue={statusFilter}
-        onStatusChange={subTab !== 'receipts' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
-        actionLabel={canManage && subTab !== 'receipts' ? 'Create Fee Invoice' : ''}
-        onAction={canManage && subTab !== 'receipts' ? openCreateInvoice : null}
+        onStatusChange={subTab === 'invoices' || subTab === 'dues' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
+        actionLabel={
+          canManage && subTab === 'structures'
+            ? 'Add Fee Structure'
+            : canManage && subTab !== 'receipts'
+            ? 'Create Fee Invoice'
+            : ''
+        }
+        onAction={
+          canManage && subTab === 'structures'
+            ? () => {
+                setStructForm({
+                  program_id: tenantPrograms[0]?.id || '',
+                  fee_head: 'Term Tuition Fee',
+                  amount: 18500,
+                  due_day: '2026-12-20',
+                  frequency: 'Term',
+                });
+                setViewMode('STRUCTURE');
+              }
+            : canManage && subTab !== 'receipts'
+            ? openCreateInvoice
+            : null
+        }
       />
 
       <div className="erp-table-responsive">
         <table className="erp-table">
           <thead>
-            {subTab !== 'receipts' ? (
+            {subTab === 'structures' ? (
+              <tr>
+                <th>{programLabel}</th>
+                <th>Fee Head</th>
+                <th>Frequency</th>
+                <th>Standard Amount</th>
+                <th>Default Due Date</th>
+                <th style={{ textAlign: 'right' }}>Actions</th>
+              </tr>
+            ) : subTab !== 'receipts' ? (
               <tr>
                 <th>Invoice No</th>
                 <th>Student</th>
@@ -666,6 +842,31 @@ export default function FeesModule({ selectedChildId }) {
           <tbody>
             {paginatedRows.length === 0 ? (
               <tr><td colSpan={9} className="erp-empty-cell">No records found.</td></tr>
+            ) : subTab === 'structures' ? (
+              paginatedRows.map((fs) => {
+                const progName = tenantPrograms.find((p) => p.id === fs.program_id)?.name || '-';
+                return (
+                  <tr key={fs.id}>
+                    <td><strong>{progName}</strong></td>
+                    <td>{fs.fee_head}</td>
+                    <td><span className="erp-status-pill pill-blue">{fs.frequency}</span></td>
+                    <td><strong>₹{Number(fs.amount).toLocaleString('en-IN')}</strong></td>
+                    <td>{fs.due_day}</td>
+                    <td>
+                      <div className="erp-actions-group">
+                        <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => applyStructureToBulk(fs)}>
+                          <Layers size={13} /> Bill Class
+                        </button>
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Structure" onClick={() => handleDeleteStructure(fs)}>
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             ) : subTab !== 'receipts' ? (
               paginatedRows.map((inv) => {
                 const stu = tenantStudents.find((s) => s.id === inv.student_id);
@@ -674,7 +875,12 @@ export default function FeesModule({ selectedChildId }) {
                   <tr key={inv.id}>
                     <td><code style={{ fontWeight: 700, color: '#0284c7' }}>{inv.invoice_no}</code></td>
                     <td><strong>{stu?.full_name || inv.student_id}</strong></td>
-                    <td>{inv.fee_head}</td>
+                    <td>
+                      <div>{inv.fee_head}</div>
+                      {Number(inv.discount_amount || 0) > 0 && (
+                        <div style={{ fontSize: 11, color: '#059669' }}>Concession: -₹{Number(inv.discount_amount).toLocaleString('en-IN')}</div>
+                      )}
+                    </td>
                     <td>{inv.due_date}</td>
                     <td><strong>₹{Number(inv.amount).toLocaleString('en-IN')}</strong></td>
                     <td style={{ color: '#059669', fontWeight: 600 }}>₹{Number(inv.paid_amount).toLocaleString('en-IN')}</td>
@@ -686,15 +892,30 @@ export default function FeesModule({ selectedChildId }) {
                           <button
                             type="button"
                             className="erp-btn-icon btn-view"
-                            title="View / Print Receipt"
+                            title="View Receipt"
                             onClick={() => openLatestReceiptForInvoice(inv)}
                           >
                             <Receipt size={14} />
                           </button>
                         )}
+                        {canManage && balance > 0 && (
+                          <button
+                            type="button"
+                            className="erp-btn-icon btn-view"
+                            title="Send Due Reminder"
+                            onClick={() => sendFeeReminder(inv)}
+                          >
+                            <Bell size={14} />
+                          </button>
+                        )}
                         {balance > 0 && (
                           <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => openPayScreen(inv)}>
                             <IndianRupee size={13} /> {canManage ? 'Collect' : 'Pay'}
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="erp-btn-icon btn-delete" title="Delete Invoice" onClick={() => handleDeleteInvoice(inv)}>
+                            <Trash2 size={14} />
                           </button>
                         )}
                       </div>

@@ -173,7 +173,7 @@ export default function RolesModule() {
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="e.g., Senior Teacher / Accountant"
+                  placeholder="e.g., Accountant"
                 />
               </div>
               <div className="erp-form-group">
