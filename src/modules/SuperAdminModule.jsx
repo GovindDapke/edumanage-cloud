@@ -410,38 +410,6 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
             </table>
           </div>
         </div>
-
-        <div className="dashboard-kpi-section">
-          <div className="kpi-section-header">
-            <div className="kpi-heading" style={{ fontSize: 16 }}>Platform Controls</div>
-          </div>
-          <div className="modern-shortcuts-grid">
-            <div className="modern-shortcut-card" onClick={() => onNavigateTab('super_institutions')}>
-              <div className="shortcut-icon-circle"><Building2 size={20} /></div>
-              <div>
-                <div className="shortcut-card-title">Schools &amp; Colleges</div>
-                <div className="shortcut-card-desc">Onboard, activate/deactivate &amp; toggle modules</div>
-              </div>
-              <div className="shortcut-action-link">Open →</div>
-            </div>
-            <div className="modern-shortcut-card" onClick={() => onNavigateTab('master_roles')}>
-              <div className="shortcut-icon-circle"><ShieldCheck size={20} /></div>
-              <div>
-                <div className="shortcut-card-title">Global Master Roles</div>
-                <div className="shortcut-card-desc">Configure default RBAC permissions</div>
-              </div>
-              <div className="shortcut-action-link">Open →</div>
-            </div>
-            <div className="modern-shortcut-card" onClick={() => onNavigateTab('master_statuses')}>
-              <div className="shortcut-icon-circle"><Sliders size={20} /></div>
-              <div>
-                <div className="shortcut-card-title">Global Master Statuses</div>
-                <div className="shortcut-card-desc">Manage status dropdowns across modules</div>
-              </div>
-              <div className="shortcut-action-link">Open →</div>
-            </div>
-          </div>
-        </div>
       </div>
     );
   }

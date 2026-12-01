@@ -3,20 +3,12 @@ import {
   AlertTriangle,
   Award,
   Bell,
-  BookMarked,
-  BookOpen,
-  Bus,
-  Calendar,
   CalendarDays,
   CheckSquare,
   CreditCard,
   GraduationCap,
   MessageSquare,
-  PlaneTakeoff,
   Receipt,
-  ShieldCheck,
-  Sliders,
-  Trophy,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
@@ -140,21 +132,6 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
         .filter((f) => f.student_id === activeStudent.id)
         .reduce((acc, f) => acc + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0)
     : 0;
-
-  const shortcuts = [
-    hasPermission('students', 'view') && { id: 'students', title: 'Admissions & Students', desc: 'Excel import/export, roll numbers & profiles', icon: GraduationCap },
-    hasPermission('attendance', 'view') && { id: 'attendance', title: 'Attendance Roll-Call', desc: 'Bulk class marking, Excel & WhatsApp alerts', icon: CheckSquare },
-    hasPermission('fees', 'view') && { id: 'fees', title: 'Fees & Receipts', desc: 'Invoices, partial pay & printable receipts', icon: CreditCard },
-    hasPermission('master_classes', 'view') && { id: 'master_classes', title: `Master: ${activeInstitution?.program_label || 'Classes'}`, desc: 'Classes, multi-sections & capacity', icon: BookOpen },
-    hasPermission('master_roles', 'view') && { id: 'master_roles', title: 'Master: Roles', desc: 'Role permissions matrix', icon: ShieldCheck },
-    hasPermission('master_statuses', 'view') && { id: 'master_statuses', title: 'Master: Statuses', desc: 'Custom dropdown statuses', icon: Sliders },
-    hasPermission('timetable', 'view') && { id: 'timetable', title: 'Timetable', desc: 'Weekly schedule & rooms', icon: Calendar },
-    hasPermission('exams', 'view') && { id: 'exams', title: 'Examinations', desc: 'Date sheet, marks & report cards', icon: Award },
-    hasPermission('library', 'view') && { id: 'library', title: 'Library', desc: 'Book catalog & issue register', icon: BookMarked },
-    hasPermission('transport', 'view') && { id: 'transport', title: 'Student Bus', desc: 'Bus routes & student passes', icon: Bus },
-    hasPermission('sports', 'view') && { id: 'sports', title: 'Sports & Clubs', desc: 'Teams, coaches & medals', icon: Trophy },
-    hasPermission('leaves', 'view') && { id: 'leaves', title: 'Leave Requests', desc: 'Student & staff leave approvals', icon: PlaneTakeoff },
-  ].filter(Boolean);
 
   return (
     <div className="modern-dashboard-layout">
@@ -493,29 +470,6 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
           )}
         </div>
       </div>
-
-      {!isParent && !isStudent && shortcuts.length > 0 && (
-        <div className="dashboard-kpi-section">
-          <div className="kpi-section-header">
-            <div className="kpi-heading" style={{ fontSize: 16 }}>Quick Module Shortcuts</div>
-          </div>
-          <div className="modern-shortcuts-grid">
-            {shortcuts.map((sc) => {
-              const Icon = sc.icon;
-              return (
-                <div key={sc.id} className="modern-shortcut-card" onClick={() => onNavigateTab(sc.id)}>
-                  <div className="shortcut-icon-circle"><Icon size={20} /></div>
-                  <div>
-                    <div className="shortcut-card-title">{sc.title}</div>
-                    <div className="shortcut-card-desc">{sc.desc}</div>
-                  </div>
-                  <div className="shortcut-action-link">Open →</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
