@@ -44,10 +44,10 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
     resetDemoData,
   } = useApp();
 
-  const [isCollapsed, setIsCollapsed] = useState(true);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [hoveredCat, setHoveredCat] = useState(null);
-  const [expandedAccordion, setExpandedAccordion] = useState(null);
+  const [collapsedGroups, setCollapsedGroups] = useState({});
   const [popoverPos, setPopoverPos] = useState({ top: 64, notchY: 16 });
   const [activeHeaderDropdown, setActiveHeaderDropdown] = useState(null); // 'tenant' | 'notif' | 'profile' | 'search' | null
   const [quickQuery, setQuickQuery] = useState('');
@@ -187,6 +187,15 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
     (c) => c.id === activeTab || c.items.some((sub) => sub.id === activeTab)
   );
 
+  // Keep the active navigation group expanded when navigating via search or shortcuts
+  useEffect(() => {
+    if (activeCategoryObj?.id) {
+      setCollapsedGroups((prev) =>
+        prev[activeCategoryObj.id] ? { ...prev, [activeCategoryObj.id]: false } : prev
+      );
+    }
+  }, [activeCategoryObj?.id]);
+
   const activeLabel =
     activeTab === 'profile'
       ? 'My Profile'
@@ -282,7 +291,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
       return;
     }
     if (!isCollapsed) {
-      setExpandedAccordion((prev) => (prev === cat.id ? null : cat.id));
+      setCollapsedGroups((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }));
     } else {
       // Navigate to first item on click or keep flyout open
       if (hoveredCat?.id === cat.id) {
@@ -357,7 +366,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
             {categories.map((cat) => {
               const Icon = cat.icon;
               const isActive = activeCategoryObj?.id === cat.id;
-              const isAccOpen = !isCollapsed && expandedAccordion === cat.id;
+              const isAccOpen = !isCollapsed && !collapsedGroups[cat.id];
 
               return (
                 <div
