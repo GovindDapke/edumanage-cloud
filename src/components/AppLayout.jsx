@@ -12,12 +12,17 @@ import {
   Calendar,
   CalendarDays,
   CheckSquare,
+  ClipboardList,
   CreditCard,
   Crown,
+  FlaskConical,
+  Globe,
   GraduationCap,
+  History,
   Layers,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   PlaneTakeoff,
   RotateCcw,
   Settings,
@@ -42,9 +47,13 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
     notices,
     students,
     fees,
+    language,
+    setLanguage,
     logout,
     resetDemoData,
   } = useApp();
+
+  const tr = (enLabel, hiLabel) => (language === 'hi' ? hiLabel : enLabel);
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -109,89 +118,97 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           label: 'Operations',
           icon: LayoutDashboard,
           items: [
-            { id: 'dashboard', label: 'Tenant Dashboard', icon: LayoutDashboard },
-            { id: 'students', label: 'Students', icon: GraduationCap },
-            { id: 'users', label: 'Users', icon: Users },
-            { id: 'attendance', label: 'Attendance', icon: CheckSquare },
-            { id: 'homework', label: 'Homework', icon: BookOpenCheck },
-            { id: 'leaves', label: 'Leave Requests', icon: PlaneTakeoff },
-            { id: 'timetable', label: 'Timetable', icon: Calendar },
-            { id: 'exams', label: 'Examinations', icon: Award },
-            { id: 'fees', label: 'Fees & Invoices', icon: CreditCard },
-            { id: 'payroll', label: 'Staff & Payroll', icon: Briefcase },
-            { id: 'library', label: 'Library', icon: BookMarked },
-            { id: 'transport', label: 'Student Bus', icon: Bus },
-            { id: 'sports', label: 'Sports & Clubs', icon: Trophy },
-            { id: 'notices', label: 'Notices & WhatsApp', icon: Bell },
-            { id: 'events', label: 'Events Calendar', icon: CalendarDays },
-            { id: 'reports', label: 'Reports', icon: BarChart3 },
+            { id: 'dashboard', label: tr('Tenant Dashboard', 'संस्थान डैशबोर्ड'), icon: LayoutDashboard },
+            { id: 'students', label: tr('Students', 'छात्र प्रबंधन'), icon: GraduationCap },
+            { id: 'users', label: tr('Users', 'उपयोगकर्ता'), icon: Users },
+            { id: 'front_desk', label: tr('Front Desk', 'फ्रंट डेस्क'), icon: ClipboardList },
+            { id: 'attendance', label: tr('Attendance', 'उपस्थिति'), icon: CheckSquare },
+            { id: 'homework', label: tr('Homework', 'गृहकार्य'), icon: BookOpenCheck },
+            { id: 'leaves', label: tr('Leave Requests', 'अवकाश आवेदन'), icon: PlaneTakeoff },
+            { id: 'timetable', label: tr('Timetable', 'समय सारिणी'), icon: Calendar },
+            { id: 'exams', label: tr('Examinations', 'परीक्षा व अंक'), icon: Award },
+            { id: 'lab', label: tr('Laboratory', 'प्रयोगशाला'), icon: FlaskConical },
+            { id: 'fees', label: tr('Fees & Accounts', 'शुल्क व लेखा'), icon: CreditCard },
+            { id: 'payroll', label: tr('Staff & Payroll', 'वेतन व बायोमेट्रिक'), icon: Briefcase },
+            { id: 'library', label: tr('Library', 'पुस्तकालय'), icon: BookMarked },
+            { id: 'transport', label: tr('Student Bus', 'परिवहन व बस'), icon: Bus },
+            { id: 'sports', label: tr('Sports & Clubs', 'खेल व क्लब'), icon: Trophy },
+            { id: 'community', label: tr('Chat & Discipline', 'संवाद व अनुशासन'), icon: MessageCircle },
+            { id: 'notices', label: tr('Notices & WhatsApp', 'सूचना व संदेश'), icon: Bell },
+            { id: 'events', label: tr('Events Calendar', 'कार्यक्रम कैलेंडर'), icon: CalendarDays },
+            { id: 'audit_recycle', label: tr('Audit & Recycle Bin', 'ऑडिट व रीसायकल बिन'), icon: History },
+            { id: 'reports', label: tr('Reports', 'रिपोर्ट्स'), icon: BarChart3 },
           ],
         },
       ];
     }
 
-    // Unified RBAC-driven sidebar for Institution Admin, Teacher, Custom Roles (Librarian, Bus Officer), Student, and Parent
+    // Unified RBAC-driven sidebar for Institution Admin, Principal, Accountant, Receptionist, Teacher, Custom Roles, Student, and Parent
     return [
-      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, items: [] },
+      { id: 'dashboard', label: tr('Dashboard', 'डैशबोर्ड'), icon: LayoutDashboard, items: [] },
       {
         id: 'students_cat',
-        label: 'Students',
+        label: tr('Students', 'छात्र'),
         icon: GraduationCap,
         items: [
-          hasPermission('students', 'view') && { id: 'students', label: 'Admissions & Students', icon: GraduationCap },
-          hasPermission('attendance', 'view') && { id: 'attendance', label: 'Attendance', icon: CheckSquare },
-          hasPermission('leaves', 'view') && { id: 'leaves', label: 'Leave Requests', icon: PlaneTakeoff },
+          hasPermission('students', 'view') && { id: 'students', label: tr('Admissions & Students', 'प्रवेश व छात्र'), icon: GraduationCap },
+          hasPermission('front_desk', 'view') && { id: 'front_desk', label: tr('Front Desk', 'फ्रंट डेस्क व गेट पास'), icon: ClipboardList },
+          hasPermission('attendance', 'view') && { id: 'attendance', label: tr('Attendance', 'उपस्थिति'), icon: CheckSquare },
+          hasPermission('leaves', 'view') && { id: 'leaves', label: tr('Leave Requests', 'अवकाश आवेदन'), icon: PlaneTakeoff },
         ].filter(Boolean),
       },
       {
         id: 'academics_cat',
-        label: 'Academics',
+        label: tr('Academics', 'शैक्षणिक'),
         icon: BookOpen,
         items: [
-          hasPermission('homework', 'view') && { id: 'homework', label: 'Homework', icon: BookOpenCheck },
-          hasPermission('timetable', 'view') && { id: 'timetable', label: 'Timetable', icon: Calendar },
-          hasPermission('exams', 'view') && { id: 'exams', label: 'Examinations & Marks', icon: Award },
+          hasPermission('homework', 'view') && { id: 'homework', label: tr('Homework', 'गृहकार्य'), icon: BookOpenCheck },
+          hasPermission('timetable', 'view') && { id: 'timetable', label: tr('Timetable', 'समय सारिणी'), icon: Calendar },
+          hasPermission('exams', 'view') && { id: 'exams', label: tr('Examinations & Marks', 'परीक्षा व अंक'), icon: Award },
+          hasPermission('lab', 'view') && { id: 'lab', label: tr('Laboratory', 'प्रयोगशाला'), icon: FlaskConical },
         ].filter(Boolean),
       },
-      hasPermission('fees', 'view') && { id: 'fees', label: 'Fees', icon: CreditCard, items: [] },
-      hasPermission('payroll', 'view') && { id: 'payroll', label: 'Staff & Payroll', icon: Briefcase, items: [] },
+      hasPermission('fees', 'view') && { id: 'fees', label: tr('Fees & Accounts', 'शुल्क व व्यय'), icon: CreditCard, items: [] },
+      hasPermission('payroll', 'view') && { id: 'payroll', label: tr('Staff & Payroll', 'स्टाफ व वेतन'), icon: Briefcase, items: [] },
       {
         id: 'campus_cat',
-        label: 'Campus Services',
+        label: tr('Campus Services', 'परिसर सेवाएँ'),
         icon: Bus,
         items: [
-          hasPermission('library', 'view') && { id: 'library', label: 'Library', icon: BookMarked },
-          hasPermission('transport', 'view') && { id: 'transport', label: 'Student Bus', icon: Bus },
-          hasPermission('sports', 'view') && { id: 'sports', label: 'Sports & Clubs', icon: Trophy },
+          hasPermission('library', 'view') && { id: 'library', label: tr('Library', 'पुस्तकालय'), icon: BookMarked },
+          hasPermission('transport', 'view') && { id: 'transport', label: tr('Student Bus', 'बस व ट्रैकिंग'), icon: Bus },
+          hasPermission('sports', 'view') && { id: 'sports', label: tr('Sports & Clubs', 'खेल व मैदान'), icon: Trophy },
         ].filter(Boolean),
       },
       {
         id: 'comm_cat',
-        label: 'Communication',
+        label: tr('Communication', 'संवाद'),
         icon: Bell,
         items: [
-          hasPermission('notices', 'view') && { id: 'notices', label: 'Notices & WhatsApp', icon: Bell },
-          hasPermission('events', 'view') && { id: 'events', label: 'Events Calendar', icon: CalendarDays },
+          hasPermission('community', 'view') && { id: 'community', label: tr('Chat & Discipline', 'चैट व अनुशासन'), icon: MessageCircle },
+          hasPermission('notices', 'view') && { id: 'notices', label: tr('Notices & WhatsApp', 'सूचनाएँ'), icon: Bell },
+          hasPermission('events', 'view') && { id: 'events', label: tr('Events Calendar', 'कैलेंडर'), icon: CalendarDays },
         ].filter(Boolean),
       },
-      hasPermission('reports', 'view') && { id: 'reports', label: 'Reports', icon: BarChart3, items: [] },
-      hasPermission('users', 'view') && { id: 'users', label: 'Users', icon: Users, items: [] },
+      hasPermission('audit_recycle', 'view') && { id: 'audit_recycle', label: tr('Audit & Recycle Bin', 'ऑडिट व रीसायकल'), icon: History, items: [] },
+      hasPermission('reports', 'view') && { id: 'reports', label: tr('Reports', 'रिपोर्ट्स'), icon: BarChart3, items: [] },
+      hasPermission('users', 'view') && { id: 'users', label: tr('Users', 'उपयोगकर्ता'), icon: Users, items: [] },
       {
         id: 'master_cat',
-        label: 'Master',
+        label: tr('Master', 'मास्टर सेटिंग'),
         icon: Layers,
         items: [
           hasPermission('master_classes', 'view') && { id: 'master_classes', label: classLabel, icon: BookOpen },
           hasPermission('master_sections', 'view') && { id: 'master_sections', label: sectionLabel, icon: Layers },
-          hasPermission('master_subjects', 'view') && { id: 'master_subjects', label: 'Subjects', icon: BookOpen },
-          hasPermission('master_years', 'view') && { id: 'master_years', label: 'Academic Years', icon: Calendar },
-          hasPermission('master_roles', 'view') && { id: 'master_roles', label: 'Roles', icon: ShieldCheck },
-          hasPermission('master_statuses', 'view') && { id: 'master_statuses', label: 'Statuses', icon: Sliders },
-          hasPermission('master_setup', 'view') && { id: 'institution_setup', label: 'Institution Setup', icon: Settings },
+          hasPermission('master_subjects', 'view') && { id: 'master_subjects', label: tr('Subjects', 'विषय'), icon: BookOpen },
+          hasPermission('master_years', 'view') && { id: 'master_years', label: tr('Academic Years', 'शैक्षणिक वर्ष'), icon: Calendar },
+          hasPermission('master_roles', 'view') && { id: 'master_roles', label: tr('Roles', 'भूमिकाएँ'), icon: ShieldCheck },
+          hasPermission('master_statuses', 'view') && { id: 'master_statuses', label: tr('Statuses', 'स्थिति मास्टर'), icon: Sliders },
+          hasPermission('master_setup', 'view') && { id: 'institution_setup', label: tr('Institution Setup', 'संस्थान सेटअप'), icon: Settings },
         ].filter(Boolean),
       },
     ].filter((c) => c && (c.id === 'dashboard' || c.items.length > 0 || !c.id.endsWith('_cat')));
-  }, [currentUser, activeInstitution, hasPermission]);
+  }, [currentUser, activeInstitution, hasPermission, language]);
 
   const activeCategoryObj = categories.find(
     (c) => c.id === activeTab || c.items.some((sub) => sub.id === activeTab)
@@ -588,6 +605,16 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           </div>
 
           <div className="header-right-zone">
+            <button
+              type="button"
+              className="erp-btn-secondary erp-btn-sm"
+              onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+              title="Switch Interface Language (English / Hindi)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700 }}
+            >
+              <Globe size={14} color="#0284c7" />
+              {language === 'hi' ? 'हिंदी' : 'EN'}
+            </button>
             {isSuperAdmin && (
               <div className="header-plant-dropdown-wrap">
                 <button
@@ -784,7 +811,53 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
           </div>
         </header>
 
-        <main className="workspace-content">{children}</main>
+        <main className="workspace-content">
+          {children}
+          {activeInstitution && (
+            <footer
+              className="no-print"
+              style={{
+                marginTop: 28,
+                padding: '14px 18px',
+                borderTop: '1px solid #e2e8f0',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+                fontSize: 12,
+                color: '#64748b',
+                background: '#ffffff',
+                borderRadius: 12,
+              }}
+            >
+              <div>
+                <strong>{activeInstitution.name}</strong>
+                {activeInstitution.dise_code && <span> • DISE: <code>{activeInstitution.dise_code}</code></span>}
+                {activeInstitution.license_no && <span> • License: <code>{activeInstitution.license_no}</code></span>}
+              </div>
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                {activeInstitution.website && (
+                  <a href={activeInstitution.website} target="_blank" rel="noreferrer" style={{ color: '#0284c7', fontWeight: 600 }}>
+                    Website
+                  </a>
+                )}
+                {activeInstitution.social_links?.facebook && (
+                  <a href={activeInstitution.social_links.facebook} target="_blank" rel="noreferrer" style={{ color: '#2563eb' }}>Facebook</a>
+                )}
+                {activeInstitution.social_links?.instagram && (
+                  <a href={activeInstitution.social_links.instagram} target="_blank" rel="noreferrer" style={{ color: '#db2777' }}>Instagram</a>
+                )}
+                {activeInstitution.social_links?.youtube && (
+                  <a href={activeInstitution.social_links.youtube} target="_blank" rel="noreferrer" style={{ color: '#dc2626' }}>YouTube</a>
+                )}
+                {activeInstitution.social_links?.linkedin && (
+                  <a href={activeInstitution.social_links.linkedin} target="_blank" rel="noreferrer" style={{ color: '#0369a1' }}>LinkedIn</a>
+                )}
+              </div>
+            </footer>
+          )}
+        </main>
       </div>
     </div>
   );

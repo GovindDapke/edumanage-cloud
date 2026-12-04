@@ -11,6 +11,7 @@ export default function CommunicationModule({ mode = 'notices' }) {
   const { currentUser, activeTenantId, notices, setNotices, events, setEvents, hasPermission } = useApp();
 
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
+  const [calendarView, setCalendarView] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
@@ -188,14 +189,25 @@ export default function CommunicationModule({ mode = 'notices' }) {
 
   return (
     <div className="erp-card">
-      <div className="erp-card-header">
+      <div className="erp-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
         <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {mode === 'notices' ? <Bell size={18} color="#0284c7" /> : <CalendarDays size={18} color="#0284c7" />}
           {mode === 'notices' ? 'Notices & WhatsApp Alerts' : 'Events Calendar'}
         </h2>
-        <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
-          <Download size={14} /> Export Excel
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {mode === 'events' && (
+            <button
+              type="button"
+              className={calendarView ? 'erp-btn-primary erp-btn-sm' : 'erp-btn-secondary erp-btn-sm'}
+              onClick={() => setCalendarView(!calendarView)}
+            >
+              <CalendarDays size={14} /> {calendarView ? 'Table View' : 'Calendar Grid'}
+            </button>
+          )}
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
+            <Download size={14} /> Export Excel
+          </button>
+        </div>
       </div>
 
       <DataToolbar
@@ -222,8 +234,56 @@ export default function CommunicationModule({ mode = 'notices' }) {
         onAction={canCreate ? openCreate : null}
       />
 
-      <div className="erp-table-responsive">
-        <table className="erp-table">
+      {mode === 'events' && calendarView ? (
+        <div style={{ marginTop: 12 }}>
+          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10, color: '#0f172a' }}>
+            December 2026 — Monthly School Calendar Grid
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 8 }}>
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} style={{ textAlign: 'center', fontWeight: 700, fontSize: 12, color: '#475569', padding: '4px 0' }}>{d}</div>
+            ))}
+            {Array.from({ length: 31 }, (_, i) => {
+              const dayNum = i + 1;
+              const iso = `2026-12-${String(dayNum).padStart(2, '0')}`;
+              const dayEvents = list.filter((ev) => ev.date === iso);
+              return (
+                <div
+                  key={iso}
+                  style={{
+                    minHeight: 74,
+                    padding: 8,
+                    borderRadius: 10,
+                    border: dayEvents.length > 0 ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                    background: dayEvents.length > 0 ? '#f0f9ff' : '#ffffff',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 12, color: '#0f172a', marginBottom: 4 }}>{dayNum}</div>
+                  {dayEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        fontSize: 10.5,
+                        padding: '2px 5px',
+                        borderRadius: 6,
+                        marginTop: 2,
+                        background: ev.event_type === 'Holiday' ? '#fef2f2' : '#dbeafe',
+                        color: ev.event_type === 'Holiday' ? '#b91c1c' : '#1d4ed8',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {ev.title}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="erp-table-responsive">
+            <table className="erp-table">
           <thead>
             {mode === 'notices' ? (
               <tr><th>Date</th><th>Title &amp; Message</th><th>Audience</th><th>Channel</th><th>Posted By</th>{(canEdit || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
@@ -293,7 +353,9 @@ export default function CommunicationModule({ mode = 'notices' }) {
         </table>
       </div>
 
-      <Pagination currentPage={safePage} totalItems={list.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+          <Pagination currentPage={safePage} totalItems={list.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+        </>
+      )}
     </div>
   );
 }

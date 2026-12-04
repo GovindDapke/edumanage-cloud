@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Award, Download, Edit3, Eye, Layers, Printer, Save, Ticket, Trash2 } from 'lucide-react';
+import { ArrowLeft, Award, CheckCircle2, Download, Edit3, Eye, Layers, Printer, Save, Sparkles, Ticket, Trash2, Upload } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { EXAM_TYPES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
-import { exportToExcel } from '../utils/excel';
-import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
+import { downloadExcelTemplate, exportToExcel, parseExcelFile } from '../utils/excel';
+import { confirmAction, confirmPinDelete, showError, showSuccess, showToast } from '../utils/swal';
 
 function computeAutoGrade(marks, maxMarks) {
   const pct = maxMarks > 0 ? (Number(marks) / Number(maxMarks)) * 100 : 0;
@@ -49,15 +49,20 @@ export default function ExamsModule({ selectedChildId }) {
     setExamMarks,
     getStatusOptions,
     hasPermission,
+    logActivity,
+    moveToRecycleBin,
   } = useApp();
 
   const [subTab, setSubTab] = useState('marks'); // 'schedules' | 'marks'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'REPORT' | 'HALL_TICKET'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'IMPORT_MARKS' | 'REPORT' | 'HALL_TICKET'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [examTypeFilter, setExamTypeFilter] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [reportExamType, setReportExamType] = useState('');
+  const [reportTemplate, setReportTemplate] = useState('CLASSIC_BLUE');
+  const [importRows, setImportRows] = useState([]);
+  const [importFileName, setImportFileName] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -79,6 +84,7 @@ export default function ExamsModule({ selectedChildId }) {
 
   const canEdit = hasPermission('exams', 'create') || hasPermission('exams', 'edit');
   const canDelete = hasPermission('exams', 'delete');
+  const canApproveMarks = ['SUPER_ADMIN', 'TENANT_ADMIN', 'PRINCIPAL', 'TEACHER', 'EXAMINER'].includes(currentUser?.role);
   const examStatuses = getStatusOptions(activeTenantId, 'EXAM', true);
   const schedStatuses = getStatusOptions(activeTenantId, 'EXAM_SCHEDULE', true);
 
@@ -108,8 +114,10 @@ export default function ExamsModule({ selectedChildId }) {
 
   const filteredMarks = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const isRestrictedViewer = ['STUDENT', 'PARENT'].includes(currentUser?.role);
     return examMarks
       .filter((m) => m.tenant_id === activeTenantId)
+      .filter((m) => (!isRestrictedViewer || m.approval_status !== 'PENDING_APPROVAL'))
       .filter((m) => {
         if (currentUser?.role === 'STUDENT') return m.student_id === currentUser.student_id;
         if (currentUser?.role === 'PARENT') return m.student_id === (selectedChildId || (currentUser.child_ids || [])[0]);
@@ -167,13 +175,14 @@ export default function ExamsModule({ selectedChildId }) {
   const deleteSchedule = async (es) => {
     const ok = await confirmAction({
       title: `Delete "${es.exam_name}"?`,
-      text: 'This exam schedule slot will be removed.',
+      text: 'This exam schedule slot will be moved to the 15-day Recycle Bin.',
       confirmButtonText: 'Yes, Delete',
       confirmButtonColor: '#ef4444',
     });
     if (!ok) return;
+    moveToRecycleBin('Exam Schedule', es.exam_name, es);
     setExamSchedules((prev) => prev.filter((item) => item.id !== es.id));
-    showToast('Schedule deleted', 'warning');
+    showToast('Schedule moved to Recycle Bin', 'warning');
   };
 
   const openAddMark = () => {
@@ -187,6 +196,7 @@ export default function ExamsModule({ selectedChildId }) {
       max_marks: 25,
       grade: 'A',
       status_code: examStatuses[0]?.value || 'PASS',
+      approval_status: 'PENDING_APPROVAL',
     });
     setViewMode('ADD_MARK');
   };
@@ -206,24 +216,159 @@ export default function ExamsModule({ selectedChildId }) {
           m.id === editingMarkId ? { ...m, ...markForm, program_id: stu?.program_id || m.program_id } : m
         )
       );
+      logActivity('Examinations', 'Marks Updated', `${stu?.full_name || markForm.student_id} — ${markForm.exam_name}`);
       showSuccess('Exam Marks Updated');
     } else {
-      setExamMarks((prev) => [{ ...markForm, id: `EXM-${Date.now()}`, tenant_id: activeTenantId, program_id: stu?.program_id || '' }, ...prev]);
-      showSuccess('Exam Marks Recorded');
+      setExamMarks((prev) => [
+        {
+          ...markForm,
+          approval_status: markForm.approval_status || 'PENDING_APPROVAL',
+          id: `EXM-${Date.now()}`,
+          tenant_id: activeTenantId,
+          program_id: stu?.program_id || '',
+        },
+        ...prev,
+      ]);
+      logActivity('Examinations', 'Marks Recorded', `${stu?.full_name || markForm.student_id} — ${markForm.exam_name}`);
+      showSuccess('Exam Marks Recorded', 'Marked as Pending Principal/Examiner Approval.');
     }
     setViewMode('LIST');
   };
 
   const deleteMark = async (row) => {
+    const ok = await confirmPinDelete(`Delete marks for "${row.exam_name}"?`, activeInstitution?.delete_pin || '1234');
+    if (!ok) return;
+    moveToRecycleBin('Exam Marks', `${row.exam_name} (${row.student_id})`, row);
+    setExamMarks((prev) => prev.filter((m) => m.id !== row.id));
+    showToast('Marks entry moved to Recycle Bin', 'warning');
+  };
+
+  const approveMark = (row) => {
+    setExamMarks((prev) =>
+      prev.map((m) =>
+        m.id === row.id ? { ...m, approval_status: 'APPROVED', approved_by: currentUser?.full_name || 'Principal' } : m
+      )
+    );
+    logActivity('Examinations', 'Marks Approved', `${row.exam_name} (${row.student_id})`);
+    showToast('Marks approved for student report cards', 'success');
+  };
+
+  const pendingApprovalCount = filteredMarks.filter((m) => m.approval_status === 'PENDING_APPROVAL').length;
+
+  const approveAllMarks = async () => {
+    if (pendingApprovalCount === 0) return;
     const ok = await confirmAction({
-      title: 'Delete marks entry?',
-      text: `${row.exam_name} marks record will be removed.`,
-      confirmButtonText: 'Yes, Delete',
-      confirmButtonColor: '#ef4444',
+      title: `Approve ${pendingApprovalCount} pending mark(s)?`,
+      text: 'Approved marks become visible to students and parents on report cards.',
+      confirmButtonText: 'Approve All Marks',
+      confirmButtonColor: '#059669',
     });
     if (!ok) return;
-    setExamMarks((prev) => prev.filter((m) => m.id !== row.id));
-    showToast('Marks entry deleted', 'warning');
+    const pendingIds = new Set(filteredMarks.filter((m) => m.approval_status === 'PENDING_APPROVAL').map((m) => m.id));
+    setExamMarks((prev) =>
+      prev.map((m) =>
+        pendingIds.has(m.id) ? { ...m, approval_status: 'APPROVED', approved_by: currentUser?.full_name || 'Principal' } : m
+      )
+    );
+    logActivity('Examinations', 'Bulk Marks Approved', `Approved ${pendingIds.size} mark entries.`);
+    showSuccess('All Pending Marks Approved', `${pendingIds.size} entries published to portals.`);
+  };
+
+  const applyGraceMarks = (row) => {
+    const maxM = Number(row.max_marks || 100);
+    const updated = Math.min(maxM, Number(row.marks_obtained || 0) + 5);
+    const pct = maxM > 0 ? (updated / maxM) * 100 : 0;
+    const passCode = examStatuses.find((s) => s.value === 'PASS')?.value || 'PASS';
+    const failCode = examStatuses.find((s) => s.value === 'FAIL')?.value || 'FAIL';
+    setExamMarks((prev) =>
+      prev.map((m) =>
+        m.id === row.id
+          ? {
+              ...m,
+              marks_obtained: updated,
+              grade: computeAutoGrade(updated, maxM),
+              status_code: pct >= 35 ? passCode : failCode,
+              grace_applied: true,
+            }
+          : m
+      )
+    );
+    logActivity('Examinations', 'Grace Marks Applied (+5)', `${row.exam_name} (${row.student_id})`);
+    showToast(`Applied +5 grace marks (${updated}/${maxM})`, 'info');
+  };
+
+  const handleDownloadMarksTemplate = () => {
+    downloadExcelTemplate({
+      filename: `${activeInstitution?.code || activeTenantId}_Marks_Import_Template.xlsx`,
+      sheetName: 'Marks_Upload',
+      columns: [
+        { header: 'Admission No', sample: tenantStudents[0]?.admission_no || 'ABC-2026-001' },
+        { header: 'Exam Type', sample: 'MONTHLY' },
+        { header: 'Exam Name', sample: 'December Monthly Test 2026' },
+        { header: 'Subject', sample: tenantSubjects[0]?.name || 'Mathematics' },
+        { header: 'Marks Obtained', sample: 23 },
+        { header: 'Max Marks', sample: 25 },
+      ],
+    });
+    showToast('Sample marks Excel template downloaded', 'info');
+  };
+
+  const handleMarksImportFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { rows } = await parseExcelFile(file);
+      if (!rows || rows.length === 0) {
+        showError('Empty File', 'No rows detected in the uploaded Excel or CSV sheet.');
+        return;
+      }
+      const passCode = examStatuses.find((s) => s.value === 'PASS')?.value || 'PASS';
+      const failCode = examStatuses.find((s) => s.value === 'FAIL')?.value || 'FAIL';
+      const mapped = rows.map((r, idx) => {
+        const adm = String(r['Admission No'] || r['admission_no'] || '').trim().toLowerCase();
+        const stu =
+          tenantStudents.find((s) => s.admission_no.toLowerCase() === adm || s.full_name.toLowerCase() === adm) ||
+          tenantStudents[0];
+        const subRaw = String(r['Subject'] || r['subject'] || '').trim().toLowerCase();
+        const sub = tenantSubjects.find((s) => s.name.toLowerCase() === subRaw || s.code?.toLowerCase() === subRaw) || tenantSubjects[0];
+        const obtained = Number(r['Marks Obtained'] ?? r['marks_obtained'] ?? 0);
+        const maxM = Number(r['Max Marks'] ?? r['max_marks'] ?? 100);
+        const pct = maxM > 0 ? (obtained / maxM) * 100 : 0;
+        return {
+          id: `EXM-IMP-${Date.now()}-${idx}`,
+          tenant_id: activeTenantId,
+          exam_type: String(r['Exam Type'] || 'MONTHLY').trim(),
+          exam_name: String(r['Exam Name'] || 'Imported Assessment 2026').trim(),
+          student_id: stu?.id || '',
+          student_label: stu?.full_name || adm || '-',
+          program_id: stu?.program_id || '',
+          subject_id: sub?.id || '',
+          subject_label: sub?.name || subRaw || '-',
+          marks_obtained: obtained,
+          max_marks: maxM,
+          grade: computeAutoGrade(obtained, maxM),
+          status_code: pct >= 35 ? passCode : failCode,
+          approval_status: 'PENDING_APPROVAL',
+        };
+      });
+      setImportRows(mapped);
+      setImportFileName(file.name);
+      showToast(`Parsed ${mapped.length} mark row(s)`, 'success');
+    } catch (err) {
+      showError('Parse Failed', err?.message || 'Unable to parse uploaded file.');
+    }
+  };
+
+  const confirmMarksImport = () => {
+    if (importRows.length === 0) return;
+    const cleanRows = importRows.map(({ student_label, subject_label, ...rest }) => rest);
+    setExamMarks((prev) => [...cleanRows, ...prev]);
+    logActivity('Examinations', 'Excel Marks Imported', `${cleanRows.length} records from ${importFileName}`);
+    showSuccess('Marks Imported', `Added ${cleanRows.length} evaluation record(s) (Pending Approval).`);
+    setImportRows([]);
+    setImportFileName('');
+    setSubTab('marks');
+    setViewMode('LIST');
   };
 
   const openBulkMarks = () => {
@@ -577,9 +722,76 @@ export default function ExamsModule({ selectedChildId }) {
     );
   }
 
+  if (viewMode === 'IMPORT_MARKS') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Exams
+            </button>
+            <h2 className="erp-card-title">Bulk Exam Marks Import (Excel / CSV)</h2>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="erp-btn-secondary" onClick={handleDownloadMarksTemplate}>
+              <Download size={15} /> Sample Excel Template
+            </button>
+            {importRows.length > 0 && (
+              <button type="button" className="erp-btn-primary" onClick={confirmMarksImport}>
+                <Save size={15} /> Import {importRows.length} Marks
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ padding: 20, border: '1.5px dashed #94a3b8', borderRadius: 12, background: '#f8fafc', marginBottom: 16 }}>
+          <label className="form-label" style={{ display: 'block', marginBottom: 8 }}>
+            Upload Marks Spreadsheet (.xlsx, .xls, .csv)
+          </label>
+          <input type="file" accept=".xlsx,.xls,.csv" onChange={handleMarksImportFile} className="erp-input" />
+          <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+            Expected columns: <code>Admission No</code>, <code>Exam Type</code>, <code>Exam Name</code>, <code>Subject</code>, <code>Marks Obtained</code>, <code>Max Marks</code>.
+          </div>
+        </div>
+
+        {importRows.length > 0 && (
+          <div className="erp-table-responsive">
+            <table className="erp-table">
+              <thead>
+                <tr>
+                  <th>Student</th>
+                  <th>Exam Name</th>
+                  <th>Subject</th>
+                  <th>Marks</th>
+                  <th>Grade</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {importRows.map((row) => (
+                  <tr key={row.id}>
+                    <td><strong>{row.student_label}</strong></td>
+                    <td>{row.exam_name}</td>
+                    <td>{row.subject_label}</td>
+                    <td>{row.marks_obtained} / {row.max_marks}</td>
+                    <td><span className="erp-status-pill pill-purple">{row.grade}</span></td>
+                    <td><StatusBadge moduleKey="EXAM" statusCode={row.status_code} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // FULL-PAGE MULTI-EXAM PRINTABLE REPORT CARD
   if (viewMode === 'REPORT' && reportStudent) {
-    const allStuMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === reportStudent.id);
+    const isRestrictedViewer = ['STUDENT', 'PARENT'].includes(currentUser?.role);
+    const allStuMarks = examMarks
+      .filter((m) => m.tenant_id === activeTenantId && m.student_id === reportStudent.id)
+      .filter((m) => !isRestrictedViewer || m.approval_status !== 'PENDING_APPROVAL');
     const stuMarks = allStuMarks.filter((m) => !reportExamType || resolveExamType(m) === reportExamType);
     const totalObt = stuMarks.reduce((acc, m) => acc + Number(m.marks_obtained || 0), 0);
     const totalMax = stuMarks.reduce((acc, m) => acc + Number(m.max_marks || 0), 0);
@@ -617,11 +829,22 @@ export default function ExamsModule({ selectedChildId }) {
                 />
               </div>
             )}
-            <div style={{ minWidth: 210 }}>
+            <div style={{ minWidth: 185 }}>
               <SearchableSelect
                 options={[{ value: '', label: 'All Exam Types' }, ...EXAM_TYPES]}
                 value={reportExamType}
                 onChange={setReportExamType}
+              />
+            </div>
+            <div style={{ minWidth: 170 }}>
+              <SearchableSelect
+                options={[
+                  { value: 'CLASSIC_BLUE', label: 'Classic Blue Template' },
+                  { value: 'MODERN_ROYAL', label: 'Modern Royal Template' },
+                  { value: 'MINIMAL_PRINT', label: 'Minimal Print Template' },
+                ]}
+                value={reportTemplate}
+                onChange={setReportTemplate}
               />
             </div>
             <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
@@ -630,7 +853,18 @@ export default function ExamsModule({ selectedChildId }) {
           </div>
         </div>
 
-        <div className="receipt-sheet">
+        <div
+          className="receipt-sheet"
+          style={{
+            borderTop:
+              reportTemplate === 'MODERN_ROYAL'
+                ? '6px solid #7c3aed'
+                : reportTemplate === 'MINIMAL_PRINT'
+                ? '2px solid #0f172a'
+                : '6px solid #0284c7',
+            background: reportTemplate === 'MODERN_ROYAL' ? 'linear-gradient(180deg, #faf5ff 0%, #ffffff 140px)' : '#ffffff',
+          }}
+        >
           <div className="receipt-header">
             <div>
               <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800 }}>{activeInstitution?.name}</h2>
@@ -738,8 +972,18 @@ export default function ExamsModule({ selectedChildId }) {
             <Download size={15} /> Export Marks Excel
           </button>
           {canEdit && (
-            <button type="button" className="erp-btn-secondary" onClick={openBulkMarks}>
-              <Layers size={15} /> Bulk Class Marks
+            <>
+              <button type="button" className="erp-btn-secondary" onClick={() => setViewMode('IMPORT_MARKS')}>
+                <Upload size={15} /> Import Excel
+              </button>
+              <button type="button" className="erp-btn-secondary" onClick={openBulkMarks}>
+                <Layers size={15} /> Bulk Class Marks
+              </button>
+            </>
+          )}
+          {canApproveMarks && subTab === 'marks' && pendingApprovalCount > 0 && (
+            <button type="button" className="erp-btn-primary" style={{ background: '#059669' }} onClick={approveAllMarks}>
+              <CheckCircle2 size={15} /> Approve All ({pendingApprovalCount})
             </button>
           )}
         </div>
@@ -820,13 +1064,14 @@ export default function ExamsModule({ selectedChildId }) {
                 <th>Marks</th>
                 <th>Grade</th>
                 <th>Result</th>
+                <th>Approval</th>
                 <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
             )}
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={10} className="erp-empty-cell">No examination records found.</td></tr>
+              <tr><td colSpan={11} className="erp-empty-cell">No examination records found.</td></tr>
             ) : subTab === 'schedules' ? (
               paginatedRows.map((es) => (
                 <tr key={es.id}>
@@ -869,11 +1114,28 @@ export default function ExamsModule({ selectedChildId }) {
                     <td>{prog?.name || '-'}</td>
                     <td>{stu?.full_name || row.student_id}</td>
                     <td>{sub?.name || row.subject_id}</td>
-                    <td><strong>{row.marks_obtained}</strong> / {row.max_marks}</td>
+                    <td><strong>{row.marks_obtained}</strong> / {row.max_marks} {row.grace_applied && <span style={{ fontSize: 10.5, color: '#7c3aed' }}>(+Grace)</span>}</td>
                     <td><span className="erp-status-pill pill-purple">{row.grade}</span></td>
                     <td><StatusBadge moduleKey="EXAM" statusCode={row.status_code} /></td>
                     <td>
+                      {row.approval_status === 'PENDING_APPROVAL' ? (
+                        <span className="erp-status-pill pill-amber">Pending Approval</span>
+                      ) : (
+                        <span className="erp-status-pill pill-green">Approved</span>
+                      )}
+                    </td>
+                    <td>
                       <div className="erp-actions-group">
+                        {canApproveMarks && row.approval_status === 'PENDING_APPROVAL' && (
+                          <button type="button" className="erp-btn-icon btn-view" title="Approve Marks" onClick={() => approveMark(row)}>
+                            <CheckCircle2 size={14} color="#059669" />
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button type="button" className="erp-btn-secondary erp-btn-sm" title="Add +5 Grace Marks" onClick={() => applyGraceMarks(row)} style={{ padding: '4px 7px', fontSize: 11 }}>
+                            <Sparkles size={12} /> +5 Grace
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="erp-btn-icon btn-view"

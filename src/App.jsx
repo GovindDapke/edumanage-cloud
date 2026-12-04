@@ -4,11 +4,15 @@ import AppLayout from './components/AppLayout';
 import Login from './components/Login';
 import AcademicMastersModule from './modules/AcademicMastersModule';
 import AttendanceModule from './modules/AttendanceModule';
+import AuditRecycleModule from './modules/AuditRecycleModule';
+import CampusConnectModule from './modules/CampusConnectModule';
 import CommunicationModule from './modules/CommunicationModule';
 import DashboardModule from './modules/DashboardModule';
 import ExamsModule from './modules/ExamsModule';
 import FeesModule from './modules/FeesModule';
+import FrontDeskModule from './modules/FrontDeskModule';
 import HomeworkModule from './modules/HomeworkModule';
+import LabModule from './modules/LabModule';
 import LeavesModule from './modules/LeavesModule';
 import LibraryModule from './modules/LibraryModule';
 import MasterStatusesModule from './modules/MasterStatusesModule';
@@ -48,11 +52,15 @@ const TAB_TO_PATH = {
   exams: '/exams',
   fees: '/fees',
   payroll: '/payroll',
+  front_desk: '/front-desk',
+  lab: '/laboratory',
   library: '/library',
   transport: '/transport',
   sports: '/sports',
+  community: '/community',
   notices: '/notices',
   events: '/events',
+  audit_recycle: '/audit-recycle',
   reports: '/reports',
 };
 
@@ -198,12 +206,20 @@ function PortalRouter() {
         return hasPermission('fees', 'view') ? <FeesModule selectedChildId={selectedChildId} /> : deniedCard('Fees');
       case 'payroll':
         return hasPermission('payroll', 'view') ? <StaffPayrollModule /> : deniedCard('Staff Attendance & Payroll');
+      case 'front_desk':
+        return hasPermission('front_desk', 'view') ? <FrontDeskModule /> : deniedCard('Front Desk & Security');
+      case 'lab':
+        return hasPermission('lab', 'view') ? <LabModule /> : deniedCard('Laboratory & Practicals');
       case 'library':
         return hasPermission('library', 'view') ? <LibraryModule selectedChildId={selectedChildId} /> : deniedCard('Library');
       case 'transport':
         return hasPermission('transport', 'view') ? <TransportModule selectedChildId={selectedChildId} /> : deniedCard('Student Bus');
       case 'sports':
         return hasPermission('sports', 'view') ? <SportsModule selectedChildId={selectedChildId} /> : deniedCard('Sports & Clubs');
+      case 'community':
+        return hasPermission('community', 'view') ? <CampusConnectModule /> : deniedCard('Campus Connect & Discipline');
+      case 'audit_recycle':
+        return hasPermission('audit_recycle', 'view') ? <AuditRecycleModule /> : deniedCard('Activity Audit & Recycle Bin');
       case 'notices':
         return hasPermission('notices', 'view') ? <CommunicationModule mode="notices" /> : deniedCard('Notices');
       case 'events':

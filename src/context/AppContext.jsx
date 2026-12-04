@@ -19,21 +19,40 @@ import {
   INITIAL_USERS,
 } from '../data/seedData';
 import {
+  INITIAL_ACTIVITY_LOGS,
+  INITIAL_ADMISSION_INQUIRIES,
+  INITIAL_APPOINTMENTS,
   INITIAL_BUS_ALLOCATIONS,
   INITIAL_BUS_ROUTES,
+  INITIAL_CHAT_GROUPS,
+  INITIAL_CHAT_MESSAGES,
+  INITIAL_COMPLAINTS,
+  INITIAL_COURIER_LOGS,
+  INITIAL_DISCIPLINE,
   INITIAL_EXAM_SCHEDULES,
+  INITIAL_EXPENSES,
+  INITIAL_EXTRA_CLASSES,
   INITIAL_FEE_STRUCTURES,
   INITIAL_HOMEWORK,
   INITIAL_HOMEWORK_SUBMISSIONS,
+  INITIAL_LAB_BOOKINGS,
+  INITIAL_LAB_ISSUES,
+  INITIAL_LAB_ITEMS,
+  INITIAL_LAB_MAINTENANCE,
   INITIAL_LIBRARY_BOOKS,
   INITIAL_LIBRARY_ISSUES,
   INITIAL_PAYROLL,
+  INITIAL_PICKUP_REQUESTS,
+  INITIAL_RECYCLE_BIN,
   INITIAL_SPORTS_CLUBS,
   INITIAL_SPORTS_PARTICIPATIONS,
   INITIAL_STAFF_ATTENDANCE,
+  INITIAL_SYLLABUS_BOOKS,
+  INITIAL_TEACHER_RATINGS,
+  INITIAL_VISITORS,
 } from '../data/extraSeedData';
 
-const STORAGE_PREFIX = 'edumanage_v5_';
+const STORAGE_PREFIX = 'edumanage_v6_';
 
 function usePersistedState(key, initialValue) {
   const [state, setState] = useState(() => {
@@ -88,6 +107,26 @@ export function AppProvider({ children }) {
   const [staffAttendance, setStaffAttendance] = usePersistedState('staffAttendance', INITIAL_STAFF_ATTENDANCE);
   const [payroll, setPayroll] = usePersistedState('payroll', INITIAL_PAYROLL);
   const [feeStructures, setFeeStructures] = usePersistedState('feeStructures', INITIAL_FEE_STRUCTURES);
+  const [admissionInquiries, setAdmissionInquiries] = usePersistedState('admissionInquiries', INITIAL_ADMISSION_INQUIRIES);
+  const [visitors, setVisitors] = usePersistedState('visitors', INITIAL_VISITORS);
+  const [pickupRequests, setPickupRequests] = usePersistedState('pickupRequests', INITIAL_PICKUP_REQUESTS);
+  const [courierLogs, setCourierLogs] = usePersistedState('courierLogs', INITIAL_COURIER_LOGS);
+  const [appointments, setAppointments] = usePersistedState('appointments', INITIAL_APPOINTMENTS);
+  const [labItems, setLabItems] = usePersistedState('labItems', INITIAL_LAB_ITEMS);
+  const [labIssues, setLabIssues] = usePersistedState('labIssues', INITIAL_LAB_ISSUES);
+  const [labBookings, setLabBookings] = usePersistedState('labBookings', INITIAL_LAB_BOOKINGS);
+  const [labMaintenance, setLabMaintenance] = usePersistedState('labMaintenance', INITIAL_LAB_MAINTENANCE);
+  const [expenses, setExpenses] = usePersistedState('expenses', INITIAL_EXPENSES);
+  const [complaints, setComplaints] = usePersistedState('complaints', INITIAL_COMPLAINTS);
+  const [disciplineRecords, setDisciplineRecords] = usePersistedState('disciplineRecords', INITIAL_DISCIPLINE);
+  const [teacherRatings, setTeacherRatings] = usePersistedState('teacherRatings', INITIAL_TEACHER_RATINGS);
+  const [chatGroups, setChatGroups] = usePersistedState('chatGroups', INITIAL_CHAT_GROUPS);
+  const [chatMessages, setChatMessages] = usePersistedState('chatMessages', INITIAL_CHAT_MESSAGES);
+  const [extraClasses, setExtraClasses] = usePersistedState('extraClasses', INITIAL_EXTRA_CLASSES);
+  const [syllabusBooks, setSyllabusBooks] = usePersistedState('syllabusBooks', INITIAL_SYLLABUS_BOOKS);
+  const [activityLogs, setActivityLogs] = usePersistedState('activityLogs', INITIAL_ACTIVITY_LOGS);
+  const [recycleBin, setRecycleBin] = usePersistedState('recycleBin', INITIAL_RECYCLE_BIN);
+  const [language, setLanguage] = usePersistedState('language', 'en');
 
   const [currentUser, setCurrentUser] = usePersistedState('currentUser', null);
   const [superAdminSelectedTenantId, setSuperAdminSelectedTenantId] = useState('TENANT_ABC');
@@ -256,7 +295,68 @@ export function AppProvider({ children }) {
     setStaffAttendance(INITIAL_STAFF_ATTENDANCE);
     setPayroll(INITIAL_PAYROLL);
     setFeeStructures(INITIAL_FEE_STRUCTURES);
+    setAdmissionInquiries(INITIAL_ADMISSION_INQUIRIES);
+    setVisitors(INITIAL_VISITORS);
+    setPickupRequests(INITIAL_PICKUP_REQUESTS);
+    setCourierLogs(INITIAL_COURIER_LOGS);
+    setAppointments(INITIAL_APPOINTMENTS);
+    setLabItems(INITIAL_LAB_ITEMS);
+    setLabIssues(INITIAL_LAB_ISSUES);
+    setLabBookings(INITIAL_LAB_BOOKINGS);
+    setLabMaintenance(INITIAL_LAB_MAINTENANCE);
+    setExpenses(INITIAL_EXPENSES);
+    setComplaints(INITIAL_COMPLAINTS);
+    setDisciplineRecords(INITIAL_DISCIPLINE);
+    setTeacherRatings(INITIAL_TEACHER_RATINGS);
+    setChatGroups(INITIAL_CHAT_GROUPS);
+    setChatMessages(INITIAL_CHAT_MESSAGES);
+    setExtraClasses(INITIAL_EXTRA_CLASSES);
+    setSyllabusBooks(INITIAL_SYLLABUS_BOOKS);
+    setActivityLogs(INITIAL_ACTIVITY_LOGS);
+    setRecycleBin(INITIAL_RECYCLE_BIN);
     setCurrentUser(null);
+  };
+
+  const logActivity = (moduleName, action, details) => {
+    setActivityLogs((prev) => [
+      {
+        id: `ACT-${Date.now()}`,
+        tenant_id: activeTenantId || 'GLOBAL',
+        user_name: currentUser?.name || 'System',
+        role: currentUser?.role || 'SYSTEM',
+        module: moduleName,
+        action,
+        details,
+        timestamp: new Date().toLocaleString('en-IN'),
+      },
+      ...prev.slice(0, 199),
+    ]);
+  };
+
+  const moveToRecycleBin = (entityType, label, payload) => {
+    const binItem = {
+      id: `BIN-${Date.now()}`,
+      tenant_id: activeTenantId || 'GLOBAL',
+      entity_type: entityType,
+      label,
+      deleted_by: currentUser?.name || 'Admin',
+      deleted_at: new Date().toISOString().slice(0, 10),
+      expires_in_days: 15,
+      payload,
+    };
+    setRecycleBin((prev) => [binItem, ...prev]);
+    logActivity(entityType, 'Moved to Recycle Bin', label);
+  };
+
+  const resetPasswordByEmail = (email, newPassword) => {
+    const normalized = (email || '').trim().toLowerCase();
+    const target = users.find((u) => u.email.toLowerCase() === normalized);
+    if (!target) return { ok: false, message: 'No portal account found with this email.' };
+    if (!newPassword || newPassword.length < 6) {
+      return { ok: false, message: 'Password must be at least 6 characters.' };
+    }
+    setUsers((prev) => prev.map((u) => (u.id === target.id ? { ...u, password: newPassword } : u)));
+    return { ok: true, user: target };
   };
 
   const getUserPermissions = (user) => {
@@ -326,6 +426,29 @@ export function AppProvider({ children }) {
         staffAttendance, setStaffAttendance,
         payroll, setPayroll,
         feeStructures, setFeeStructures,
+        admissionInquiries, setAdmissionInquiries,
+        visitors, setVisitors,
+        pickupRequests, setPickupRequests,
+        courierLogs, setCourierLogs,
+        appointments, setAppointments,
+        labItems, setLabItems,
+        labIssues, setLabIssues,
+        labBookings, setLabBookings,
+        labMaintenance, setLabMaintenance,
+        expenses, setExpenses,
+        complaints, setComplaints,
+        disciplineRecords, setDisciplineRecords,
+        teacherRatings, setTeacherRatings,
+        chatGroups, setChatGroups,
+        chatMessages, setChatMessages,
+        extraClasses, setExtraClasses,
+        syllabusBooks, setSyllabusBooks,
+        activityLogs, setActivityLogs,
+        recycleBin, setRecycleBin,
+        language, setLanguage,
+        logActivity,
+        moveToRecycleBin,
+        resetPasswordByEmail,
         currentUser,
         activeTenantId,
         activeInstitution,

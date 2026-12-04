@@ -24,7 +24,7 @@ import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { downloadExcelTemplate, exportToExcel, parseExcelFile } from '../utils/excel';
-import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
+import { confirmAction, confirmPinDelete, showError, showSuccess, showToast } from '../utils/swal';
 
 const DOC_CHECKLIST_ITEMS = [
   { key: 'birth_cert', label: 'Birth Certificate' },
@@ -48,6 +48,8 @@ export default function StudentsModule() {
     examMarks,
     getStatusOptions,
     hasPermission,
+    logActivity,
+    moveToRecycleBin,
   } = useApp();
 
   const canCreate = hasPermission('students', 'create');
@@ -56,6 +58,7 @@ export default function StudentsModule() {
   const fileInputRef = useRef(null);
 
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE'
+  const [idCardTemplate, setIdCardTemplate] = useState('CLASSIC_BLUE');
   const [editingId, setEditingId] = useState(null);
   const [viewStudent, setViewStudent] = useState(null);
   const [studentExamTypeFilter, setStudentExamTypeFilter] = useState('');
@@ -157,24 +160,22 @@ export default function StudentsModule() {
     e.preventDefault();
     if (editingId) {
       setStudents((prev) => prev.map((s) => (s.id === editingId ? { ...s, ...form } : s)));
+      logActivity('Students', 'Student Updated', `${form.full_name} (${form.admission_no})`);
       showSuccess('Student Updated', `${form.full_name} saved.`);
     } else {
       setStudents((prev) => [{ ...form, id: `STU-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+      logActivity('Students', 'Student Admitted', `${form.full_name} (${form.admission_no})`);
       showSuccess('Student Admitted', `${form.full_name} enrolled.`);
     }
     setViewMode('LIST');
   };
 
   const handleDeleteStudent = async (stu) => {
-    const ok = await confirmAction({
-      title: `Delete ${stu.full_name}?`,
-      text: `Admission record ${stu.admission_no} will be removed.`,
-      confirmButtonText: 'Yes, Delete',
-      confirmButtonColor: '#ef4444',
-    });
+    const ok = await confirmPinDelete(`Delete ${stu.full_name} (${stu.admission_no})?`, activeInstitution?.delete_pin || '1234');
     if (!ok) return;
+    moveToRecycleBin('Student', `${stu.full_name} (${stu.admission_no})`, stu);
     setStudents((prev) => prev.filter((s) => s.id !== stu.id));
-    showToast(`${stu.full_name} removed`, 'warning');
+    showToast(`${stu.full_name} moved to 15-day Recycle Bin`, 'warning');
   };
 
   const handlePhotoUpload = (e) => {
@@ -776,13 +777,35 @@ export default function StudentsModule() {
                 <Edit3 size={14} /> Edit Student
               </button>
             )}
+            <div style={{ minWidth: 165 }}>
+              <SearchableSelect
+                options={[
+                  { value: 'CLASSIC_BLUE', label: 'Classic Blue ID' },
+                  { value: 'MODERN_CARD', label: 'Modern Indigo ID' },
+                  { value: 'COMPACT_LANYARD', label: 'Compact Lanyard ID' },
+                ]}
+                value={idCardTemplate}
+                onChange={setIdCardTemplate}
+              />
+            </div>
             <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
               <Printer size={15} /> Print ID Card &amp; Summary
             </button>
           </div>
         </div>
 
-        <div className="receipt-sheet">
+        <div
+          className="receipt-sheet"
+          style={{
+            borderTop:
+              idCardTemplate === 'MODERN_CARD'
+                ? '6px solid #4f46e5'
+                : idCardTemplate === 'COMPACT_LANYARD'
+                ? '4px solid #059669'
+                : '6px solid #0284c7',
+            maxWidth: idCardTemplate === 'COMPACT_LANYARD' ? 680 : undefined,
+          }}
+        >
           <div className="receipt-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <div
@@ -831,6 +854,10 @@ export default function StudentsModule() {
             <div><strong>Parent Name:</strong> {viewStudent.parent_name}</div>
             <div><strong>Parent WhatsApp:</strong> {viewStudent.parent_phone}</div>
             <div><strong>Email:</strong> {viewStudent.email || '-'}</div>
+            <div><strong>APAAR ID:</strong> {viewStudent.apaar_id || '-'}</div>
+            <div><strong>Samagra ID:</strong> {viewStudent.samagra_id || '-'}</div>
+            <div><strong>Scholar No:</strong> {viewStudent.scholar_id || '-'}</div>
+            <div><strong>SSMID:</strong> {viewStudent.ssmid || '-'}</div>
             <div><strong>Admission Status:</strong> <StatusBadge moduleKey="ADMISSION" statusCode={viewStudent.admission_status} /></div>
           </div>
 
@@ -951,6 +978,10 @@ export default function StudentsModule() {
           <div className="erp-form-group"><label className="erp-form-label">Student Email</label><input type="email" className="erp-form-input" value={form.email || ''} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Parent Name *</label><input className="erp-form-input" required value={form.parent_name || ''} onChange={(e) => setForm({ ...form, parent_name: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Parent Phone *</label><input className="erp-form-input" required value={form.parent_phone || ''} onChange={(e) => setForm({ ...form, parent_phone: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">APAAR ID (12-Digit Edu ID)</label><input className="erp-form-input" placeholder="e.g. AP-9981-2201" value={form.apaar_id || ''} onChange={(e) => setForm({ ...form, apaar_id: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Samagra ID</label><input className="erp-form-input" placeholder="e.g. SMG-442190" value={form.samagra_id || ''} onChange={(e) => setForm({ ...form, samagra_id: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Scholar Number</label><input className="erp-form-input" placeholder="e.g. SCH-1042" value={form.scholar_id || ''} onChange={(e) => setForm({ ...form, scholar_id: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">SSMID</label><input className="erp-form-input" placeholder="e.g. SSM-77102" value={form.ssmid || ''} onChange={(e) => setForm({ ...form, ssmid: e.target.value })} /></div>
           <div className="erp-form-group">
             <label className="erp-form-label">Admission Status (Master)</label>
             <SearchableSelect options={admissionStatuses} value={form.admission_status || ''} onChange={(val) => setForm({ ...form, admission_status: val })} />

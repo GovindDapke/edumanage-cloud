@@ -4,22 +4,32 @@ import Swal from '../utils/swal';
 
 const DEMO_USERS = [
   { id: 'USR-SUPER', label: 'Super Admin', email: 'superadmin@edumanage.cloud' },
-  { id: 'USR-ABC-ADM', label: 'ABC Public School Admin', email: 'admin@abcpublicschool.edu' },
-  { id: 'USR-XYZ-ADM', label: 'XYZ Degree College Admin', email: 'registrar@xyzcollege.edu' },
-  { id: 'USR-ABC-TCH1', label: 'Teacher 1 (With Registration)', email: 'rajesh.k@abcpublicschool.edu' },
-  { id: 'USR-ABC-TCH2', label: 'Teacher 2 (No Registration)', email: 'sneha.j@abcpublicschool.edu' },
+  { id: 'USR-ABC-ADM', label: 'School Admin', email: 'admin@abcpublicschool.edu' },
+  { id: 'USR-ABC-PRI', label: 'Principal', email: 'principal@abcpublicschool.edu' },
+  { id: 'USR-ABC-ACC', label: 'Accountant', email: 'accountant@abcpublicschool.edu' },
+  { id: 'USR-ABC-REC', label: 'Receptionist', email: 'reception@abcpublicschool.edu' },
+  { id: 'USR-ABC-LIB', label: 'Librarian', email: 'librarian@abcpublicschool.edu' },
+  { id: 'USR-ABC-LAB', label: 'Lab Assistant', email: 'lab@abcpublicschool.edu' },
+  { id: 'USR-ABC-SPT', label: 'Sports Coach', email: 'coach@abcpublicschool.edu' },
+  { id: 'USR-ABC-EXM', label: 'Examiner', email: 'examiner@abcpublicschool.edu' },
+  { id: 'USR-XYZ-ADM', label: 'College Admin', email: 'registrar@xyzcollege.edu' },
+  { id: 'USR-ABC-TCH1', label: 'Class Teacher', email: 'rajesh.k@abcpublicschool.edu' },
+  { id: 'USR-ABC-DRV', label: 'Bus Driver', email: 'driver@abcpublicschool.edu' },
   { id: 'USR-ABC-STU1', label: 'Student Portal (Aarav)', email: 'aarav.sharma@abcpublicschool.edu' },
   { id: 'USR-ABC-PAR1', label: 'Parent Portal (2 Children)', email: 'ramesh.sharma@gmail.com' },
   { id: 'USR-SUN-ADM', label: 'Sunrise Academy (Blocked Test)', email: 'principal@sunriseacademy.edu' },
 ];
 
 export default function Login() {
-  const { loginWithCredentials } = useApp();
+  const { loginWithCredentials, resetPasswordByEmail } = useApp();
   const [username, setUsername] = useState('superadmin@edumanage.cloud');
   const [password, setPassword] = useState('admin123');
   const [showPassword, setShowPassword] = useState(false);
   const [inlineError, setInlineError] = useState(null);
   const [showPortalPicker, setShowPortalPicker] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetPass, setResetPass] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -140,10 +150,50 @@ export default function Login() {
             </div>
           </div>
 
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+            <button
+              type="button"
+              onClick={() => {
+                setResetEmail(username);
+                setResetPass('');
+                setForgotMode(true);
+              }}
+              style={{ background: 'none', border: 'none', color: '#0284c7', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+            >
+              Forgot Password?
+            </button>
+          </div>
+
           <button type="submit" className="matching-signin-btn">
             Sign In
           </button>
         </form>
+
+        {forgotMode && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const res = resetPasswordByEmail(resetEmail, resetPass);
+              if (!res.ok) {
+                Swal.toast('Reset Failed', res.message, 'error');
+                return;
+              }
+              setUsername(resetEmail);
+              setPassword(resetPass);
+              setForgotMode(false);
+              Swal.toast('Password Updated', `Password reset for ${res.user.name}.`, 'success');
+            }}
+            style={{ marginTop: 14, padding: 12, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 13, color: '#0f172a' }}>Reset Portal Password</div>
+            <input className="matching-input" style={{ paddingLeft: 12 }} placeholder="Registered Email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} required />
+            <input type="password" className="matching-input" style={{ paddingLeft: 12 }} placeholder="New Password (min 6 chars)" value={resetPass} onChange={(e) => setResetPass(e.target.value)} required />
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="submit" className="matching-signin-btn" style={{ flex: 1, height: 36, fontSize: 13 }}>Update Password</button>
+              <button type="button" onClick={() => setForgotMode(false)} style={{ padding: '0 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontSize: 12.5 }}>Cancel</button>
+            </div>
+          </form>
+        )}
 
         <div style={{ marginTop: 18, textAlign: 'center' }}>
           <button

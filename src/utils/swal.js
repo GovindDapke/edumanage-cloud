@@ -225,3 +225,22 @@ export const confirmAction = async ({
 };
 export const showToast = (title, icon = 'success', subtitle = '') =>
   Swal.toast(title, subtitle, icon);
+
+export const confirmPinDelete = async (
+  title = 'PIN Verification Required',
+  expectedPin = '1234'
+) => {
+  if (typeof window === 'undefined') return false;
+  const entered = window.prompt(`${title}\n\nEnter Delete Security PIN (default: ${expectedPin}) to move item to 15-Day Recycle Bin:`);
+  if (entered === null) return false;
+  if (entered.trim() !== String(expectedPin)) {
+    Swal.error('Invalid Delete PIN', 'Deletion blocked. Enter the valid security PIN.');
+    return false;
+  }
+  return confirmAction({
+    title: 'Move to 15-Day Recycle Bin?',
+    text: 'This item can be restored within 15 days from the Audit & Recycle Bin module.',
+    confirmButtonText: 'Yes, Move to Bin',
+    confirmButtonColor: '#ef4444',
+  });
+};

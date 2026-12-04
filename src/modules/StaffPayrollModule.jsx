@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Briefcase, CheckCircle2, Download, Layers, Printer, Save, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Briefcase, CheckCircle2, Cpu, Download, Layers, Lock, Printer, RefreshCw, Save, Trash2, Unlock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
@@ -25,15 +25,28 @@ export default function StaffPayrollModule() {
     payroll,
     setPayroll,
     hasPermission,
+    logActivity,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('payroll'); // 'payroll' | 'staff_att'
+  const [subTab, setSubTab] = useState('payroll'); // 'payroll' | 'staff_att' | 'biometric'
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ROLLCALL' | 'GENERATE' | 'SLIP'
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('2026-11');
   const [attDate, setAttDate] = useState('2026-12-01');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [machineOnline, setMachineOnline] = useState(true);
+  const [lastSyncTime, setLastSyncTime] = useState('2026-12-04 08:45 AM');
+  const [pendingPunches, setPendingPunches] = useState(3);
+  const [deductionRule, setDeductionRule] = useState({
+    per_hour_deduction: 200,
+    grace_minutes: 15,
+    deduction_mode: 'Full Hour',
+    max_deduction_limit: 2500,
+    salary_release_day: 5,
+  });
+  const [payrollLocked, setPayrollLocked] = useState(false);
 
   const [activeSlip, setActiveSlip] = useState(null);
   const [rollCallDraft, setRollCallDraft] = useState({});
@@ -48,7 +61,28 @@ export default function StaffPayrollModule() {
 
   const canManage = hasPermission('payroll', 'create') || hasPermission('payroll', 'edit');
   const canDelete = hasPermission('payroll', 'delete');
-  const isAdminView = currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'INSTITUTION_ADMIN' || canManage;
+  const isPrincipalOrAdmin = ['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PRINCIPAL'].includes(currentUser?.role);
+  const isAdminView = isPrincipalOrAdmin || canManage;
+
+  const approveAllPayroll = () => {
+    setPayroll((prev) =>
+      prev.map((p) =>
+        p.tenant_id === activeTenantId && (!monthFilter || p.month === monthFilter)
+          ? { ...p, approval_status: 'APPROVED', approved_by: currentUser?.name || 'Principal' }
+          : p
+      )
+    );
+    logActivity('Payroll', 'Bulk Approved Payroll', `Month ${monthFilter || 'All'}`);
+    showSuccess('Payroll Approved', 'All monthly salary slips approved for release.');
+  };
+
+  const syncBiometricMachine = () => {
+    setMachineOnline(true);
+    setPendingPunches(0);
+    setLastSyncTime(new Date().toLocaleString('en-IN'));
+    logActivity('Biometric Sync', 'Synced Attendance Machine', 'Duplicate check passed & salaries recalculated');
+    showSuccess('Biometric Attendance Synced', 'Pending offline punches imported, duplicates skipped, and late deductions recalculated.');
+  };
 
   const tenantStaff = useMemo(
     () => users.filter((u) => u.tenant_id === activeTenantId && !['STUDENT', 'PARENT'].includes(u.role) && u.is_active),
@@ -400,11 +434,29 @@ export default function StaffPayrollModule() {
           <Briefcase size={18} color="#0284c7" />
           Staff Attendance &amp; Payroll
         </h2>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
             <Download size={14} /> Export Excel
           </button>
-          {canManage && subTab === 'payroll' && (
+          {isPrincipalOrAdmin && subTab === 'payroll' && (
+            <>
+              <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={approveAllPayroll}>
+                <CheckCircle2 size={14} /> Approve All
+              </button>
+              <button
+                type="button"
+                className={payrollLocked ? 'erp-btn-danger erp-btn-sm' : 'erp-btn-secondary erp-btn-sm'}
+                onClick={() => {
+                  setPayrollLocked((p) => !p);
+                  showToast(payrollLocked ? 'Payroll Unlocked for Revisions' : 'Monthly Payroll Locked');
+                }}
+              >
+                {payrollLocked ? <Unlock size={14} /> : <Lock size={14} />}
+                {payrollLocked ? 'Unlock Month' : 'Lock Month'}
+              </button>
+            </>
+          )}
+          {canManage && subTab === 'payroll' && !payrollLocked && (
             <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('GENERATE')}>
               <Layers size={14} /> Generate Monthly Batch
             </button>
@@ -421,7 +473,60 @@ export default function StaffPayrollModule() {
             Staff Daily Attendance ({filteredStaffAtt.length})
           </button>
         )}
+        {isAdminView && (
+          <button type="button" className={`erp-tab-btn ${subTab === 'biometric' ? 'active' : ''}`} onClick={() => { setSubTab('biometric'); setPage(1); }}>
+            Biometric Machine Sync &amp; Rules
+          </button>
+        )}
       </div>
+
+      {subTab === 'biometric' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="modern-kpi-grid">
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Device Status</div>
+              <div className="kpi-value-text" style={{ color: machineOnline ? '#059669' : '#ef4444' }}>{machineOnline ? 'Online' : 'Offline'}</div>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Last Sync: {lastSyncTime}</div>
+            </div>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Pending Offline Punches</div>
+              <div className="kpi-value-text" style={{ color: pendingPunches > 0 ? '#f59e0b' : '#059669' }}>{pendingPunches}</div>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Auto-sync every 10 mins when online</div>
+            </div>
+            <div className="modern-kpi-card">
+              <div className="kpi-title-text">Salary Release Day</div>
+              <div className="kpi-value-text" style={{ color: '#0284c7' }}>Day {deductionRule.salary_release_day}</div>
+              <div style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>Auto-release approved slips monthly</div>
+            </div>
+          </div>
+
+          <div className="erp-card" style={{ marginBottom: 0 }}>
+            <div className="erp-card-header">
+              <h3 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Cpu size={16} color="#0284c7" /> Biometric Device &amp; Hourly Late Deduction Rules
+              </h3>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => { setMachineOnline((p) => !p); setPendingPunches((n) => (machineOnline ? n + 4 : n)); }}>
+                  {machineOnline ? 'Simulate Offline' : 'Go Online'}
+                </button>
+                <button type="button" className="erp-btn-primary erp-btn-sm" onClick={syncBiometricMachine}>
+                  <RefreshCw size={14} /> Sync Machine Now
+                </button>
+              </div>
+            </div>
+            <div className="erp-form-grid">
+              <div className="erp-form-group"><label className="erp-form-label">Late Deduction (₹ per Hour)</label><input type="number" className="erp-form-input" value={deductionRule.per_hour_deduction} onChange={(e) => setDeductionRule({ ...deductionRule, per_hour_deduction: Number(e.target.value) })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">Grace Period (Minutes)</label><input type="number" className="erp-form-input" value={deductionRule.grace_minutes} onChange={(e) => setDeductionRule({ ...deductionRule, grace_minutes: Number(e.target.value) })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">Deduction Mode</label><SearchableSelect options={[{ value: 'Full Hour', label: 'Full Hour' }, { value: 'Half Hour', label: 'Half Hour' }, { value: 'Minute-wise', label: 'Minute-wise' }]} value={deductionRule.deduction_mode} onChange={(val) => setDeductionRule({ ...deductionRule, deduction_mode: val })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">Max Monthly Deduction Cap (₹)</label><input type="number" className="erp-form-input" value={deductionRule.max_deduction_limit} onChange={(e) => setDeductionRule({ ...deductionRule, max_deduction_limit: Number(e.target.value) })} /></div>
+              <div className="erp-form-group"><label className="erp-form-label">Auto Salary Release Day (1-28)</label><input type="number" min={1} max={28} className="erp-form-input" value={deductionRule.salary_release_day} onChange={(e) => setDeductionRule({ ...deductionRule, salary_release_day: Number(e.target.value) })} /></div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {subTab !== 'biometric' && (
+        <>
 
       <div className="modern-kpi-grid" style={{ marginBottom: 16 }}>
         <div className="modern-kpi-card"><div className="kpi-title-text">Active Staff</div><div className="kpi-value-text">{tenantStaff.length}</div></div>
@@ -543,6 +648,8 @@ export default function StaffPayrollModule() {
       </div>
 
       <Pagination currentPage={safePage} totalItems={activeRows.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+        </>
+      )}
     </div>
   );
 }

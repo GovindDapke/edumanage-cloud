@@ -1,17 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, BookMarked, Download, Edit3, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, BookMarked, BookmarkPlus, CheckCircle2, Download, Edit3, FileText, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { exportToExcel } from '../utils/excel';
-import { showSuccess, showToast } from '../utils/swal';
+import { confirmPinDelete, showSuccess, showToast } from '../utils/swal';
 
 export default function LibraryModule({ selectedChildId }) {
   const {
     currentUser,
     activeTenantId,
+    activeInstitution,
     students,
     libraryBooks,
     setLibraryBooks,
@@ -19,9 +20,12 @@ export default function LibraryModule({ selectedChildId }) {
     setLibraryIssues,
     getStatusOptions,
     hasPermission,
+    logActivity,
+    moveToRecycleBin,
   } = useApp();
 
   const canManage = hasPermission('library', 'create') || hasPermission('library', 'edit');
+  const canDelete = hasPermission('library', 'delete');
   const isStudentOrParent = ['STUDENT', 'PARENT'].includes(currentUser?.role);
   const [subTab, setSubTab] = useState(isStudentOrParent ? 'issues' : 'books');
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'BOOK_FORM' | 'ISSUE_FORM'
@@ -29,6 +33,16 @@ export default function LibraryModule({ selectedChildId }) {
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [reservations, setReservations] = useState([
+    {
+      id: 'RES-101',
+      book_title: 'Concepts of Physics Vol. 1',
+      student_name: 'Aarav Sharma',
+      reserved_on: '2026-12-03',
+      status: 'READY_FOR_PICKUP',
+    },
+  ]);
 
   const [editingBook, setEditingBook] = useState(null);
   const [bookForm, setBookForm] = useState({});
@@ -68,12 +82,12 @@ export default function LibraryModule({ selectedChildId }) {
       });
   }, [libraryIssues, activeTenantId, currentUser, selectedChildId, tenantStudents, tenantBooks, search, statusFilter]);
 
-  const activeList = subTab === 'books' ? filteredBooks : filteredIssues;
+  const activeList = subTab === 'books' ? filteredBooks : subTab === 'issues' ? filteredIssues : reservations;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
 
   const openAddBook = () => {
     setEditingBook(null);
-    setBookForm({ isbn: '', title: '', author: '', category: 'Textbooks', total_copies: 10, available_copies: 10, shelf: 'Rack A-01' });
+    setBookForm({ isbn: '', title: '', author: '', category: 'Textbooks', total_copies: 10, available_copies: 10, shelf: 'Rack A-01', is_ebook: false, ebook_url: '' });
     setViewMode('BOOK_FORM');
   };
 
@@ -87,12 +101,49 @@ export default function LibraryModule({ selectedChildId }) {
     e.preventDefault();
     if (editingBook) {
       setLibraryBooks((prev) => prev.map((b) => (b.id === editingBook.id ? { ...b, ...bookForm } : b)));
+      logActivity('Library', 'Book Updated', bookForm.title);
       showSuccess('Book Updated');
     } else {
       setLibraryBooks((prev) => [{ ...bookForm, id: `BK-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+      logActivity('Library', 'Book Added', bookForm.title);
       showSuccess('Book Added to Catalog');
     }
     setViewMode('LIST');
+  };
+
+  const deleteBook = async (b) => {
+    const ok = await confirmPinDelete(`Delete book "${b.title}"?`, activeInstitution?.delete_pin || '1234');
+    if (!ok) return;
+    moveToRecycleBin('Library Book', b.title, b);
+    setLibraryBooks((prev) => prev.filter((item) => item.id !== b.id));
+    showToast('Book moved to 15-day Recycle Bin', 'warning');
+  };
+
+  const reserveBook = (book) => {
+    const stuName = currentUser?.role === 'STUDENT' ? currentUser.full_name : tenantStudents[0]?.full_name || 'Student';
+    setReservations((prev) => [
+      {
+        id: `RES-${Date.now()}`,
+        book_title: book.title,
+        student_name: stuName,
+        reserved_on: new Date().toISOString().slice(0, 10),
+        status: 'QUEUED',
+      },
+      ...prev,
+    ]);
+    logActivity('Library', 'Book Reserved', `${book.title} by ${stuName}`);
+    showToast(`Reserved "${book.title}"`, 'success');
+  };
+
+  const fulfillReservation = (res) => {
+    setReservations((prev) => prev.map((r) => (r.id === res.id ? { ...r, status: 'ISSUED' } : r)));
+    showToast(`Reservation issued for ${res.student_name}`, 'success');
+  };
+
+  const waiveFine = (issue) => {
+    setLibraryIssues((prev) => prev.map((i) => (i.id === issue.id ? { ...i, fine_amount: 0, fine_waived: true } : i)));
+    logActivity('Library', 'Fine Waived', `Issue ${issue.id} fine waived`);
+    showToast('Library fine waived', 'info');
   };
 
   const openIssueBook = () => {
@@ -157,6 +208,15 @@ export default function LibraryModule({ selectedChildId }) {
           <div className="erp-form-group"><label className="erp-form-label">Category</label><input className="erp-form-input" value={bookForm.category || ''} onChange={(e) => setBookForm({ ...bookForm, category: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Total Copies</label><input type="number" className="erp-form-input" value={bookForm.total_copies || 1} onChange={(e) => setBookForm({ ...bookForm, total_copies: Number(e.target.value), available_copies: Number(e.target.value) })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Shelf Rack</label><input className="erp-form-input" value={bookForm.shelf || ''} onChange={(e) => setBookForm({ ...bookForm, shelf: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 16 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}>
+              <input type="checkbox" checked={Boolean(bookForm.is_ebook)} onChange={(e) => setBookForm({ ...bookForm, is_ebook: e.target.checked })} />
+              Available as Digital E-Book PDF
+            </label>
+            {bookForm.is_ebook && (
+              <input className="erp-form-input" style={{ flex: 1 }} placeholder="E-Book Resource Label or Chapter Reference" value={bookForm.ebook_url || ''} onChange={(e) => setBookForm({ ...bookForm, ebook_url: e.target.value })} />
+            )}
+          </div>
         </form>
       </div>
     );
@@ -243,6 +303,9 @@ export default function LibraryModule({ selectedChildId }) {
         <button type="button" className={`erp-tab-btn ${subTab === 'issues' ? 'active' : ''}`} onClick={() => { setSubTab('issues'); setPage(1); setSearch(''); }}>
           Issue &amp; Return Register ({filteredIssues.length})
         </button>
+        <button type="button" className={`erp-tab-btn ${subTab === 'reservations' ? 'active' : ''}`} onClick={() => { setSubTab('reservations'); setPage(1); setSearch(''); }}>
+          Hold Reservations ({reservations.length})
+        </button>
       </div>
 
       <DataToolbar
@@ -252,8 +315,8 @@ export default function LibraryModule({ selectedChildId }) {
         statusOptions={subTab === 'issues' ? libraryStatuses : []}
         statusValue={statusFilter}
         onStatusChange={subTab === 'issues' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
-        actionLabel={canManage ? (subTab === 'books' ? 'Add Book' : 'Issue Book') : ''}
-        onAction={canManage ? (subTab === 'books' ? openAddBook : openIssueBook) : null}
+        actionLabel={canManage && subTab !== 'reservations' ? (subTab === 'books' ? 'Add Book' : 'Issue Book') : ''}
+        onAction={canManage && subTab !== 'reservations' ? (subTab === 'books' ? openAddBook : openIssueBook) : null}
       />
 
       <div className="erp-table-responsive">
@@ -262,21 +325,29 @@ export default function LibraryModule({ selectedChildId }) {
             {subTab === 'books' ? (
               <tr>
                 <th>ISBN</th>
-                <th>Title</th>
+                <th>Title &amp; Format</th>
                 <th>Author</th>
                 <th>Category</th>
                 <th>Shelf</th>
                 <th>Copies</th>
-                {canManage && <th style={{ textAlign: 'right' }}>Actions</th>}
+                <th style={{ textAlign: 'right' }}>Actions</th>
               </tr>
-            ) : (
+            ) : subTab === 'issues' ? (
               <tr>
                 <th>Book</th>
                 <th>Student</th>
                 <th>Issued</th>
                 <th>Due Date</th>
-                <th>Fine</th>
+                <th>Fine (₹10/day)</th>
                 <th>Status</th>
+                {canManage && <th style={{ textAlign: 'right' }}>Action</th>}
+              </tr>
+            ) : (
+              <tr>
+                <th>Book Title</th>
+                <th>Student</th>
+                <th>Reserved Date</th>
+                <th>Queue Status</th>
                 {canManage && <th style={{ textAlign: 'right' }}>Action</th>}
               </tr>
             )}
@@ -288,33 +359,69 @@ export default function LibraryModule({ selectedChildId }) {
               paginatedRows.map((b) => (
                 <tr key={b.id}>
                   <td><code style={{ color: '#0284c7', fontWeight: 700 }}>{b.isbn}</code></td>
-                  <td><strong>{b.title}</strong></td>
+                  <td>
+                    <strong>{b.title}</strong>
+                    {b.is_ebook && (
+                      <button
+                        type="button"
+                        className="erp-status-pill pill-purple"
+                        style={{ marginLeft: 6, border: 'none', cursor: 'pointer' }}
+                        onClick={() => showToast(`Opened Digital E-Book: ${b.title}`, 'info')}
+                      >
+                        <FileText size={10} style={{ marginRight: 3 }} /> E-Book PDF
+                      </button>
+                    )}
+                  </td>
                   <td>{b.author}</td>
                   <td><span className="erp-status-pill pill-blue">{b.category}</span></td>
                   <td>{b.shelf}</td>
                   <td><strong>{b.available_copies}</strong> / {b.total_copies}</td>
-                  {canManage && (
-                    <td>
-                      <div className="erp-actions-group">
+                  <td>
+                    <div className="erp-actions-group">
+                      <button type="button" className="erp-btn-secondary erp-btn-sm" title="Reserve Hold" onClick={() => reserveBook(b)}>
+                        <BookmarkPlus size={12} /> Reserve
+                      </button>
+                      {canManage && (
                         <button type="button" className="erp-btn-icon btn-edit" onClick={() => openEditBook(b)}>
                           <Edit3 size={14} />
                         </button>
-                      </div>
-                    </td>
-                  )}
+                      )}
+                      {canDelete && (
+                        <button type="button" className="erp-btn-icon btn-delete" title="Delete Book" onClick={() => deleteBook(b)}>
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))
-            ) : (
+            ) : subTab === 'issues' ? (
               paginatedRows.map((row) => {
                 const stu = tenantStudents.find((s) => s.id === row.student_id);
                 const book = tenantBooks.find((b) => b.id === row.book_id);
+                const fine = Number(row.fine_amount || 0);
                 return (
                   <tr key={row.id}>
                     <td><strong>{book?.title || row.book_id}</strong></td>
                     <td>{stu?.full_name || row.student_id}</td>
                     <td>{row.issue_date}</td>
                     <td>{row.due_date}</td>
-                    <td>{row.fine_amount > 0 ? <strong style={{ color: '#ef4444' }}>₹{row.fine_amount}</strong> : '₹0'}</td>
+                    <td>
+                      {fine > 0 ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ color: '#ef4444' }}>₹{fine}</strong>
+                          {canManage && (
+                            <button type="button" className="erp-btn-secondary erp-btn-sm" style={{ padding: '2px 6px', fontSize: 10.5 }} onClick={() => waiveFine(row)}>
+                              Waive
+                            </button>
+                          )}
+                        </div>
+                      ) : row.fine_waived ? (
+                        <span style={{ fontSize: 11.5, color: '#059669' }}>Waived</span>
+                      ) : (
+                        '₹0'
+                      )}
+                    </td>
                     <td><StatusBadge moduleKey="LIBRARY" statusCode={row.status_code} /></td>
                     {canManage && (
                       <td style={{ textAlign: 'right' }}>
@@ -330,6 +437,28 @@ export default function LibraryModule({ selectedChildId }) {
                   </tr>
                 );
               })
+            ) : (
+              paginatedRows.map((res) => (
+                <tr key={res.id}>
+                  <td><strong>{res.book_title}</strong></td>
+                  <td>{res.student_name}</td>
+                  <td>{res.reserved_on}</td>
+                  <td>
+                    <span className={`erp-status-pill ${res.status === 'ISSUED' ? 'pill-green' : 'pill-amber'}`}>
+                      {res.status === 'READY_FOR_PICKUP' ? 'Ready for Pickup' : res.status === 'ISSUED' ? 'Issued' : 'In Hold Queue'}
+                    </span>
+                  </td>
+                  {canManage && (
+                    <td style={{ textAlign: 'right' }}>
+                      {res.status !== 'ISSUED' && (
+                        <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => fulfillReservation(res)}>
+                          <CheckCircle2 size={12} /> Issue Hold
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))
             )}
           </tbody>
         </table>

@@ -24,9 +24,9 @@ export const INITIAL_LIBRARY_ISSUES = [
 ];
 
 export const INITIAL_BUS_ROUTES = [
-  { id: 'BUS-1', tenant_id: 'TENANT_ABC', route_code: 'RT-01', route_name: 'Kothrud — Deccan — ABC Campus', bus_number: 'MH-12-PQ-4421', driver_name: 'Suresh Jadhav', driver_phone: '+91 98220 55101', stops: 'Vanaz, Paud Rd, Nal Stop, Deccan', capacity: 42, monthly_fee: 1800, is_active: true },
-  { id: 'BUS-2', tenant_id: 'TENANT_ABC', route_code: 'RT-02', route_name: 'Viman Nagar — Koregaon Park — ABC Campus', bus_number: 'MH-12-PQ-4422', driver_name: 'Raju Shinde', driver_phone: '+91 98220 55102', stops: 'Phoenix Mall, Kalyani Nagar, KP', capacity: 40, monthly_fee: 2100, is_active: true },
-  { id: 'BUS-3', tenant_id: 'TENANT_XYZ', route_code: 'COL-01', route_name: 'Whitefield — Marathahalli — XYZ College', bus_number: 'KA-01-EF-9012', driver_name: 'Mahesh Gowda', driver_phone: '+91 99001 77401', stops: 'ITPL, Brookefield, Marathahalli', capacity: 50, monthly_fee: 2400, is_active: true },
+  { id: 'BUS-1', tenant_id: 'TENANT_ABC', route_code: 'RT-01', route_name: 'Kothrud — Deccan — ABC Campus', bus_number: 'MH-12-PQ-4421', driver_name: 'Suresh Jadhav', driver_phone: '+91 98220 55101', replacement_driver: '', stops: 'Vanaz, Paud Rd, Nal Stop, Deccan', capacity: 42, monthly_fee: 1800, is_active: true, driver_on_duty: true, trip_status: 'EN_ROUTE', current_speed_kmh: 46, current_location: 'Near Nal Stop Signal' },
+  { id: 'BUS-2', tenant_id: 'TENANT_ABC', route_code: 'RT-02', route_name: 'Viman Nagar — Koregaon Park — ABC Campus', bus_number: 'MH-12-PQ-4422', driver_name: 'Raju Shinde', driver_phone: '+91 98220 55102', replacement_driver: '', stops: 'Phoenix Mall, Kalyani Nagar, KP', capacity: 40, monthly_fee: 2100, is_active: true, driver_on_duty: true, trip_status: 'OVERSPEED_ALERT', current_speed_kmh: 84, current_location: 'Kalyani Nagar Bridge' },
+  { id: 'BUS-3', tenant_id: 'TENANT_XYZ', route_code: 'COL-01', route_name: 'Whitefield — Marathahalli — XYZ College', bus_number: 'KA-01-EF-9012', driver_name: 'Mahesh Gowda', driver_phone: '+91 99001 77401', replacement_driver: '', stops: 'ITPL, Brookefield, Marathahalli', capacity: 50, monthly_fee: 2400, is_active: true, driver_on_duty: false, trip_status: 'PARKED', current_speed_kmh: 0, current_location: 'XYZ Campus Bay 2' },
 ];
 
 export const INITIAL_BUS_ALLOCATIONS = [
@@ -207,4 +207,104 @@ export const INITIAL_FEE_STRUCTURES = [
   { id: 'FS-2', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', fee_head: 'Annual Examination & Sports Fee', amount: 4500, due_day: '2026-12-20', frequency: 'Annual' },
   { id: 'FS-3', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-9', fee_head: 'Term 2 Tuition Fee', amount: 16500, due_day: '2026-12-10', frequency: 'Term' },
   { id: 'FS-4', tenant_id: 'TENANT_XYZ', program_id: 'PRG-XYZ-BCA', fee_head: 'Semester 3 Tuition & Computer Lab', amount: 32000, due_day: '2026-12-15', frequency: 'Semester' },
+];
+
+
+export const INITIAL_ADMISSION_INQUIRIES = [
+  { id: 'INQ-1', tenant_id: 'TENANT_ABC', student_name: 'Nandini Verma', parent_name: 'Sanjay Verma', phone: '+91 98231 55120', email: 'sanjay.v@gmail.com', program_id: 'PRG-ABC-10', source: 'Receptionist Desk', entered_by: 'Priya Nair', inquiry_date: '2026-12-01', follow_up_date: '2026-12-06', notes: 'Parent visited campus; requested fee & bus details.', status: 'FOLLOW_UP' },
+  { id: 'INQ-2', tenant_id: 'TENANT_ABC', student_name: 'Pranav Joshi', parent_name: 'Kiran Joshi', phone: '+91 98231 66410', email: 'kiran.joshi@gmail.com', program_id: 'PRG-ABC-1', source: 'Teacher Field Visit', entered_by: 'Prof. Rajesh Kulkarni', inquiry_date: '2026-12-02', follow_up_date: '2026-12-05', notes: 'Collected during community outreach drive.', status: 'NEW' },
+  { id: 'INQ-3', tenant_id: 'TENANT_XYZ', student_name: 'Harshada Kulkarni', parent_name: 'Milind Kulkarni', phone: '+91 99004 22190', email: 'harshada.k@gmail.com', program_id: 'PRG-XYZ-BCA', source: 'Website Form', entered_by: 'Website Portal', inquiry_date: '2026-12-01', follow_up_date: '2026-12-07', notes: 'Asked about hostel & placement stats.', status: 'FOLLOW_UP' },
+];
+
+export const INITIAL_VISITORS = [
+  { id: 'VIS-1', tenant_id: 'TENANT_ABC', pass_no: 'GP-ABC-101', visitor_name: 'Ramesh Sharma', phone: '+91 98230 99001', purpose: 'Fee Receipt Verification & PTM', meeting_with: 'Dr. Ananya Deshmukh', in_time: '10:15 AM', out_time: '10:55 AM', date: '2026-12-04', status: 'CHECKED_OUT' },
+  { id: 'VIS-2', tenant_id: 'TENANT_ABC', pass_no: 'GP-ABC-102', visitor_name: 'Apex Science Suppliers', phone: '+91 98110 88212', purpose: 'Physics Lab Equipment Delivery', meeting_with: 'Rohan Kulkarni (Lab Assistant)', in_time: '11:30 AM', out_time: '', date: '2026-12-04', status: 'INSIDE' },
+];
+
+export const INITIAL_PICKUP_REQUESTS = [
+  { id: 'PKP-1', tenant_id: 'TENANT_ABC', student_id: 'STU-ABC-01', parent_name: 'Ramesh Sharma', requested_by: 'Priya Nair (Receptionist)', active_teacher: 'Prof. Rajesh Kulkarni', reason: 'Dentist appointment at 1:30 PM', request_time: '12:40 PM', status: 'APPROVED', teacher_remark: 'Allowed after 4th period' },
+  { id: 'PKP-2', tenant_id: 'TENANT_ABC', student_id: 'STU-ABC-03', parent_name: 'Suresh Patil', requested_by: 'Priya Nair (Receptionist)', active_teacher: 'Sneha Joshi', reason: 'Family travel early departure', request_time: '01:05 PM', status: 'PENDING', teacher_remark: '' },
+];
+
+export const INITIAL_COURIER_LOGS = [
+  { id: 'CUR-1', tenant_id: 'TENANT_ABC', direction: 'OUTGOING', courier_company: 'BlueDart Express', tracking_no: 'BD-88201922', sender_or_receiver: 'CBSE Regional Office, Pune', items: 'Class 10 Registration Forms', date: '2026-12-02', amount: 420, delivery_status: 'DISPATCHED', shared_with_accounts: true },
+  { id: 'CUR-2', tenant_id: 'TENANT_ABC', direction: 'INCOMING', courier_company: 'DTDC Courier', tracking_no: 'DT-55910293', sender_or_receiver: 'NCERT Textbook Distributors', items: '25 Maths Sample Papers', date: '2026-12-03', amount: 0, delivery_status: 'RECEIVED', shared_with_accounts: false },
+];
+
+export const INITIAL_APPOINTMENTS = [
+  { id: 'APT-1', tenant_id: 'TENANT_ABC', parent_name: 'Ramesh Sharma', student_id: 'STU-ABC-01', meeting_with: 'Prof. Rajesh Kulkarni', date: '2026-12-07', time_slot: '03:00 PM - 03:20 PM', topic: 'Mid-Term Math Progress Review (PTM)', status: 'CONFIRMED' },
+  { id: 'APT-2', tenant_id: 'TENANT_ABC', parent_name: 'Suresh Patil', student_id: 'STU-ABC-03', meeting_with: 'Dr. S. K. Sharma (Principal)', date: '2026-12-08', time_slot: '11:30 AM - 11:50 AM', topic: 'Attendance & Remedial Support', status: 'SCHEDULED' },
+];
+
+export const INITIAL_LAB_ITEMS = [
+  { id: 'LAB-1', tenant_id: 'TENANT_ABC', item_code: 'PHY-OPT-01', name: 'Optical Microscope (400x)', lab_category: 'Physics', total_qty: 18, available_qty: 15, condition: 'GOOD', safety_notes: 'Clean lenses after practical' },
+  { id: 'LAB-2', tenant_id: 'TENANT_ABC', item_code: 'CHM-BKR-05', name: 'Borosilicate Beaker Set (250ml)', lab_category: 'Chemistry', total_qty: 40, available_qty: 36, condition: 'GOOD', safety_notes: 'Wear safety goggles' },
+  { id: 'LAB-3', tenant_id: 'TENANT_ABC', item_code: 'CS-RPI-10', name: 'Arduino & Robotics Kits', lab_category: 'Computer', total_qty: 12, available_qty: 9, condition: 'NEEDS_SERVICE', safety_notes: '2 kits require USB cable replacement' },
+  { id: 'LAB-4', tenant_id: 'TENANT_XYZ', item_code: 'CS-SVR-01', name: 'Linux Lab Workstations', lab_category: 'Computer', total_qty: 45, available_qty: 44, condition: 'GOOD', safety_notes: 'UPS backup verified' },
+];
+
+export const INITIAL_LAB_ISSUES = [
+  { id: 'LI-1', tenant_id: 'TENANT_ABC', item_id: 'LAB-1', issued_to: 'Sneha Joshi (Class 10-A)', qty: 3, issue_date: '2026-12-03', due_date: '2026-12-05', status: 'ISSUED' },
+  { id: 'LI-2', tenant_id: 'TENANT_ABC', item_id: 'LAB-2', issued_to: 'Aarav Sharma (Roll 10A-01)', qty: 2, issue_date: '2026-12-01', due_date: '2026-12-02', status: 'RETURNED' },
+];
+
+export const INITIAL_LAB_BOOKINGS = [
+  { id: 'LB-1', tenant_id: 'TENANT_ABC', lab_name: 'Physics Lab', program_id: 'PRG-ABC-10', faculty_name: 'Sneha Joshi', date: '2026-12-05', time_slot: '10:30 AM - 12:00 PM', experiment: 'Refraction of Light using Prism', status: 'APPROVED' },
+  { id: 'LB-2', tenant_id: 'TENANT_ABC', lab_name: 'Computer Lab', program_id: 'PRG-ABC-12', faculty_name: 'Prof. Rajesh Kulkarni', date: '2026-12-06', time_slot: '09:00 AM - 10:15 AM', experiment: 'Python File Handling Practical', status: 'PENDING' },
+];
+
+export const INITIAL_LAB_MAINTENANCE = [
+  { id: 'LM-1', tenant_id: 'TENANT_ABC', item_id: 'LAB-3', check_type: 'Safety & Servicing', date: '2026-11-28', findings: 'Replaced power adapter on Robotics Kit #4', compliance_status: 'VERIFIED' },
+];
+
+export const INITIAL_EXPENSES = [
+  { id: 'EXP-1', tenant_id: 'TENANT_ABC', voucher_no: 'VCH-ABC-301', title: 'School Bus Diesel Refill (RT-01 & RT-02)', category: 'Transport Fuel', vendor: 'HPCL Fuel Station', amount: 18400, date: '2026-12-01', submitted_by: 'Nikhil Patwardhan (Accountant)', reimbursement: false, bill_ref: 'HPCL-9021.pdf', status: 'APPROVED' },
+  { id: 'EXP-2', tenant_id: 'TENANT_ABC', voucher_no: 'VCH-ABC-302', title: 'Science Exhibition Chart Papers & Models', category: 'Teacher Reimbursement', vendor: 'Stationery Mart', amount: 2450, date: '2026-12-02', submitted_by: 'Sneha Joshi (Faculty)', reimbursement: true, bill_ref: 'stationery_bill.jpg', status: 'PENDING' },
+  { id: 'EXP-3', tenant_id: 'TENANT_XYZ', voucher_no: 'VCH-XYZ-101', title: 'Campus Fiber Internet Monthly Plan', category: 'Utilities', vendor: 'ACT Fibernet', amount: 6500, date: '2026-12-01', submitted_by: 'Prof. Arvind Rao', reimbursement: false, bill_ref: 'ACT-DEC.pdf', status: 'APPROVED' },
+];
+
+export const INITIAL_COMPLAINTS = [
+  { id: 'CMP-1', tenant_id: 'TENANT_ABC', submitted_by: 'Ramesh Sharma (Parent)', role: 'PARENT', target: 'Transport Desk', subject: 'RT-01 Bus arrived 10 mins late at Nal Stop', description: 'Please notify via WhatsApp whenever traffic delays pickup.', date: '2026-12-02', reply: 'Acknowledged. Live delay alert enabled.', status: 'RESOLVED' },
+  { id: 'CMP-2', tenant_id: 'TENANT_ABC', submitted_by: 'Aarav Sharma (Student)', role: 'STUDENT', target: 'Principal', subject: 'Request extra Math revision class before Mid-Term', description: 'Class 10-A students would benefit from a Saturday revision session.', date: '2026-12-03', reply: '', status: 'OPEN' },
+];
+
+export const INITIAL_DISCIPLINE = [
+  { id: 'DSC-1', tenant_id: 'TENANT_ABC', student_id: 'STU-ABC-03', incident_type: 'WARNING', title: 'Late Submission & Uniform Notice', remarks: 'Issued verbal counseling; parent informed.', date: '2026-11-29', recorded_by: 'Prof. Rajesh Kulkarni', status: 'ACTIVE' },
+];
+
+export const INITIAL_TEACHER_RATINGS = [
+  { id: 'RTG-1', tenant_id: 'TENANT_ABC', teacher_id: 'USR-ABC-TCH1', rater_id: 'STU-ABC-01', rater_name: 'Aarav Sharma (Student)', stars: 5, comment: 'Explains algebra problems clearly with real examples.', date: '2026-11-28' },
+  { id: 'RTG-2', tenant_id: 'TENANT_ABC', teacher_id: 'USR-ABC-TCH1', rater_id: 'USR-ABC-PAR1', rater_name: 'Ramesh Sharma (Parent)', stars: 5, comment: 'Very supportive during PTM.', date: '2026-11-30' },
+  { id: 'RTG-3', tenant_id: 'TENANT_ABC', teacher_id: 'USR-ABC-TCH2', rater_id: 'STU-ABC-01', rater_name: 'Aarav Sharma (Student)', stars: 4, comment: 'Great Physics practicals.', date: '2026-12-01' },
+];
+
+export const INITIAL_CHAT_GROUPS = [
+  { id: 'GRP-1', tenant_id: 'TENANT_ABC', name: 'Class 10-A Parents & Teachers', created_by: 'Prof. Rajesh Kulkarni', members_summary: 'Class 10-A Parents, Students & Class Teacher', channel_type: 'GROUP' },
+  { id: 'GRP-2', tenant_id: 'TENANT_ABC', name: 'All Faculty & Principal Desk', created_by: 'Dr. S. K. Sharma', members_summary: 'All Teachers, Principal & Admin', channel_type: 'GROUP' },
+];
+
+export const INITIAL_CHAT_MESSAGES = [
+  { id: 'MSG-1', tenant_id: 'TENANT_ABC', group_id: 'GRP-1', sender_name: 'Prof. Rajesh Kulkarni', sender_role: 'TEACHER', text: 'Reminder: Tomorrow is Science Practical Revision at 10:30 AM.', time: '09:15 AM' },
+  { id: 'MSG-2', tenant_id: 'TENANT_ABC', group_id: 'GRP-1', sender_name: 'Ramesh Sharma', sender_role: 'PARENT', text: 'Thank you Sir, Aarav will bring his practical notebook.', time: '09:22 AM' },
+  { id: 'MSG-3', tenant_id: 'TENANT_ABC', group_id: 'GRP-2', sender_name: 'Dr. S. K. Sharma', sender_role: 'PRINCIPAL', text: 'All subject teachers please submit Mid-Term marks by Friday 4 PM for verification.', time: '11:00 AM' },
+];
+
+export const INITIAL_EXTRA_CLASSES = [
+  { id: 'EC-1', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', teacher_name: 'Prof. Rajesh Kulkarni', topic: 'Trigonometry Board Revision', date: '2026-12-06', start_time: '09:00 AM', end_time: '11:00 AM', room: 'Room 204' },
+];
+
+export const INITIAL_SYLLABUS_BOOKS = [
+  { id: 'SYL-1', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', title: 'NCERT Mathematics Class 10 Full Book & Formula Sheet', total_pages: 210, file_name: 'NCERT_Math_10.pdf' },
+  { id: 'SYL-2', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', title: 'Science Lab Manual & Question Bank', total_pages: 148, file_name: 'Science_10_Guide.pdf' },
+  { id: 'SYL-3', tenant_id: 'TENANT_XYZ', program_id: 'PRG-XYZ-BCA', subject_id: 'SUB-XYZ-PY', title: 'Django & Python Architecture Notes', total_pages: 96, file_name: 'Django_Notes.pdf' },
+];
+
+export const INITIAL_ACTIVITY_LOGS = [
+  { id: 'ACT-1', tenant_id: 'TENANT_ABC', user_name: 'Dr. Ananya Deshmukh', role: 'INSTITUTION_ADMIN', module: 'Fees', action: 'Created Bulk Invoices', details: 'Generated Term 2 Fee Invoices for Class 10', timestamp: '2026-12-01 10:12 AM' },
+  { id: 'ACT-2', tenant_id: 'TENANT_ABC', user_name: 'Prof. Rajesh Kulkarni', role: 'TEACHER', module: 'Attendance', action: 'Marked Roll Call', details: 'Class 10 Section A attendance logged', timestamp: '2026-12-02 08:40 AM' },
+  { id: 'ACT-3', tenant_id: 'TENANT_ABC', user_name: 'Dr. S. K. Sharma', role: 'PRINCIPAL', module: 'Examinations', action: 'Verified Marks', details: 'Approved August Monthly Test 2026 marks for Class 10', timestamp: '2026-12-03 03:15 PM' },
+];
+
+export const INITIAL_RECYCLE_BIN = [
+  { id: 'BIN-1', tenant_id: 'TENANT_ABC', entity_type: 'Notice', label: 'Draft Diwali Notice (Old)', deleted_by: 'Dr. Ananya Deshmukh', deleted_at: '2026-11-28', expires_in_days: 15, payload: { id: 'NTC-OLD-1', tenant_id: 'TENANT_ABC', title: 'Draft Diwali Notice (Old)', target_role: 'ALL', channel: 'In-App', message: 'School holiday schedule notice.', date: '2026-11-10', posted_by: 'Dr. Ananya Deshmukh' } },
 ];

@@ -1,19 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Award,
   Bell,
+  Cake,
   CalendarDays,
   CheckSquare,
   CreditCard,
   GraduationCap,
   MessageSquare,
   Receipt,
+  Star,
+  Trophy,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { showSuccess } from '../utils/swal';
 
 export default function DashboardModule({ selectedChildId, setSelectedChildId, onNavigateTab }) {
   const {
@@ -33,8 +37,13 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
     notices,
     events,
     leaves,
+    teacherRatings,
+    admissionInquiries,
+    homework,
     hasPermission,
   } = useApp();
+
+  const [birthdayWish, setBirthdayWish] = useState('Wishing you a joyful birthday and a brilliant academic year ahead!');
 
   const tenantStudents = students.filter((s) => s.tenant_id === activeTenantId);
   const tenantStaff = users.filter((u) => u.tenant_id === activeTenantId && u.role !== 'STUDENT' && u.role !== 'PARENT');
@@ -72,6 +81,39 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
 
   const pendingLeaves = tenantLeaves.filter((l) => l.status_code === 'PENDING');
   const pendingFeeInvoices = tenantFees.filter((f) => Number(f.amount || 0) > Number(f.paid_amount || 0));
+
+  // Top 3 Academic Toppers
+  const topperList = tenantStudents
+    .map((s) => {
+      const sMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === s.id);
+      const obt = sMarks.reduce((a, m) => a + Number(m.marks_obtained || 0), 0);
+      const maxM = sMarks.reduce((a, m) => a + Number(m.max_marks || 0), 0);
+      const pct = maxM > 0 ? Math.round((obt / maxM) * 100) : 0;
+      return { ...s, avgPct: pct, evalCount: sMarks.length };
+    })
+    .filter((s) => s.evalCount > 0)
+    .sort((a, b) => b.avgPct - a.avgPct)
+    .slice(0, 3);
+
+  // Top Rated Teacher from Campus Ratings
+  const ratingMap = {};
+  (teacherRatings || [])
+    .filter((r) => r.tenant_id === activeTenantId)
+    .forEach((r) => {
+      if (!ratingMap[r.teacher_id]) ratingMap[r.teacher_id] = { name: r.teacher_name, total: 0, count: 0 };
+      ratingMap[r.teacher_id].total += Number(r.rating || 0);
+      ratingMap[r.teacher_id].count += 1;
+    });
+  const topTeacher = Object.values(ratingMap)
+    .map((t) => ({ ...t, avg: t.count > 0 ? (t.total / t.count).toFixed(1) : '5.0' }))
+    .sort((a, b) => Number(b.avg) - Number(a.avg))[0] || null;
+
+  // Birthdays (today's MM-DD or featured student birthday)
+  const todayMd = new Date().toISOString().slice(5, 10);
+  const birthdayMatches = tenantStudents.filter((s) => (s.dob || '').slice(5, 10) === todayMd);
+  const featuredBirthdayStudent = birthdayMatches[0] || tenantStudents[0] || null;
+  const inquiryCount = (admissionInquiries || []).filter((i) => i.tenant_id === activeTenantId).length;
+  const homeworkCount = (homework || []).filter((h) => h.tenant_id === activeTenantId).length;
 
   // Chart 1: Fee Collection vs Pending by Fee Head
   const feeHeadMap = new Map();
@@ -413,6 +455,101 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
         )
       )}
 
+      {/* Academic Toppers, Top Teacher & Birthday Celebrations */}
+      <div className="dash-charts-grid" style={{ marginBottom: 18 }}>
+        <div className="erp-card" style={{ marginBottom: 0 }}>
+          <div className="erp-card-header">
+            <h3 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Trophy size={16} color="#f59e0b" /> Academic Toppers Showcase
+            </h3>
+            {hasPermission('exams', 'view') && (
+              <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('exams')}>
+                Report Cards
+              </button>
+            )}
+          </div>
+          {topperList.length === 0 ? (
+            <p className="erp-empty-cell">No evaluated exam records yet.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {topperList.map((stu, idx) => (
+                <div key={stu.id} style={{ padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 8, background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <strong>#{idx + 1} {stu.full_name}</strong>
+                    <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                      {programs.find((p) => p.id === stu.program_id)?.name || 'Class'} • {stu.evalCount} evaluations
+                    </div>
+                  </div>
+                  <span className="erp-status-pill pill-green">{stu.avgPct}% Avg</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {topTeacher && (
+            <div style={{ marginTop: 12, padding: 10, borderRadius: 10, background: '#fffbeb', border: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: '#b45309' }}>TOP RATED EDUCATOR</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{topTeacher.name}</div>
+              </div>
+              <span className="erp-status-pill pill-amber">
+                <Star size={12} fill="#f59e0b" color="#f59e0b" style={{ marginRight: 4 }} /> {topTeacher.avg} / 5 ({topTeacher.count})
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="erp-card" style={{ marginBottom: 0 }}>
+          <div className="erp-card-header">
+            <h3 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Cake size={16} color="#ec4899" /> Campus Birthdays &amp; Highlights
+            </h3>
+            {hasPermission('front_desk', 'view') && (
+              <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('front_desk')}>
+                Inquiries ({inquiryCount})
+              </button>
+            )}
+          </div>
+
+          {featuredBirthdayStudent && (
+            <div style={{ padding: 12, borderRadius: 10, background: 'linear-gradient(135deg, #fdf2f8 0%, #eff6ff 100%)', border: '1px solid #fbcfe8', marginBottom: 12 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: '#be185d', marginBottom: 4 }}>
+                {birthdayMatches.length > 0 ? "TODAY'S BIRTHDAY" : 'FEATURED STUDENT WISH'}
+              </div>
+              <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 6 }}>
+                {featuredBirthdayStudent.full_name} ({programs.find((p) => p.id === featuredBirthdayStudent.program_id)?.name || 'Student'})
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="erp-form-input"
+                  style={{ flex: 1, fontSize: 12 }}
+                  value={birthdayWish}
+                  onChange={(e) => setBirthdayWish(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="erp-btn-primary erp-btn-sm"
+                  onClick={() => showSuccess('Birthday Wish Dispatched', `Sent to ${featuredBirthdayStudent.full_name}: "${birthdayWish}"`)}
+                >
+                  Send Wish
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            <div style={{ padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', cursor: 'pointer' }} onClick={() => hasPermission('homework', 'view') && onNavigateTab('homework')}>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>Active Homework</div>
+              <div style={{ fontWeight: 800, fontSize: 17, color: '#0284c7' }}>{homeworkCount} Tasks</div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', cursor: 'pointer' }} onClick={() => hasPermission('front_desk', 'view') && onNavigateTab('front_desk')}>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>Admission Inquiries</div>
+              <div style={{ fontWeight: 800, fontSize: 17, color: '#7c3aed' }}>{inquiryCount} Leads</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Notices & Events Snapshot */}
       <div className="dash-charts-grid">
         <div className="erp-card" style={{ marginBottom: 0 }}>
@@ -444,7 +581,7 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
         <div className="erp-card" style={{ marginBottom: 0 }}>
           <div className="erp-card-header">
             <h3 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CalendarDays size={16} color="#0284c7" /> Upcoming Events &amp; Holidays
+              <CalendarDays size={16} color="#0284c7" /> Upcoming Events
             </h3>
             {hasPermission('events', 'view') && (
               <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('events')}>

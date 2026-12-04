@@ -6,7 +6,7 @@ import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
 import { exportToExcel } from '../utils/excel';
-import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
+import { confirmAction, confirmPinDelete, showError, showSuccess, showToast } from '../utils/swal';
 
 const PAYMENT_MODES = [
   { value: 'UPI', label: 'UPI' },
@@ -30,16 +30,31 @@ export default function FeesModule({ selectedChildId }) {
     setFeeReceipts,
     feeStructures,
     setFeeStructures,
+    expenses,
+    setExpenses,
+    payroll,
     getStatusOptions,
     hasPermission,
+    moveToRecycleBin,
+    logActivity,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'dues' | 'receipts' | 'structures'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'BULK' | 'PAY' | 'RECEIPT' | 'STRUCTURE'
+  const [subTab, setSubTab] = useState('invoices'); // 'invoices' | 'dues' | 'receipts' | 'structures' | 'expenses'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CREATE' | 'BULK' | 'PAY' | 'RECEIPT' | 'STRUCTURE' | 'EXPENSE'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  const [expForm, setExpForm] = useState({
+    title: '',
+    category: 'Utilities',
+    vendor: '',
+    amount: 0,
+    date: new Date().toISOString().slice(0, 10),
+    reimbursement: false,
+    bill_ref: '',
+  });
 
   const [structForm, setStructForm] = useState({
     program_id: '',
@@ -151,13 +166,28 @@ export default function FeesModule({ selectedChildId }) {
       });
   }, [feeStructures, activeTenantId, search, tenantPrograms]);
 
+  const filteredExpenses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return expenses
+      .filter((ex) => ex.tenant_id === activeTenantId)
+      .filter((ex) => !q || ex.title.toLowerCase().includes(q) || ex.category.toLowerCase().includes(q) || (ex.vendor || '').toLowerCase().includes(q));
+  }, [expenses, activeTenantId, search]);
+
   const activeList =
     subTab === 'receipts'
       ? filteredReceipts
       : subTab === 'structures'
       ? filteredStructures
+      : subTab === 'expenses'
+      ? filteredExpenses
       : filteredInvoices;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const totalCollectedAll = fees.filter((f) => f.tenant_id === activeTenantId).reduce((s, f) => s + Number(f.paid_amount || 0), 0);
+  const totalExpensesAll = expenses.filter((e) => e.tenant_id === activeTenantId && e.status === 'APPROVED').reduce((s, e) => s + Number(e.amount || 0), 0);
+  const totalPayrollPaid = payroll.filter((p) => p.tenant_id === activeTenantId && p.status === 'PAID').reduce((s, p) => s + Number(p.net_salary || 0), 0);
+  const netBalance = totalCollectedAll - totalExpensesAll - totalPayrollPaid;
+  const canExpenseAccess = hasPermission('expenses', 'view') || canManage;
 
   const openBulkGenerate = () => {
     setBulkForm({
@@ -290,15 +320,42 @@ export default function FeesModule({ selectedChildId }) {
   };
 
   const handleDeleteInvoice = async (inv) => {
-    const ok = await confirmAction({
-      title: `Delete ${inv.invoice_no}?`,
-      text: `Fee invoice "${inv.fee_head}" will be removed.`,
-      confirmButtonText: 'Yes, Delete',
-      confirmButtonColor: '#ef4444',
-    });
+    const ok = await confirmPinDelete(`Delete Invoice ${inv.invoice_no}?`, activeInstitution?.delete_pin || '1234');
     if (!ok) return;
+    moveToRecycleBin('Fee Invoice', `${inv.invoice_no} — ${inv.fee_head}`, inv);
     setFees((prev) => prev.filter((f) => f.id !== inv.id));
-    showToast(`${inv.invoice_no} deleted`, 'warning');
+    showToast(`${inv.invoice_no} moved to Recycle Bin`, 'warning');
+  };
+
+  const applyLateFine = (inv) => {
+    const fineAmt = 250;
+    setFees((prev) =>
+      prev.map((f) =>
+        f.id === inv.id
+          ? { ...f, amount: Number(f.amount) + fineAmt, late_fine: Number(f.late_fine || 0) + fineAmt, status_code: 'OVERDUE' }
+          : f
+      )
+    );
+    logActivity('Fees', 'Applied Late Fine', `${inv.invoice_no} +₹${fineAmt}`);
+    showToast(`Added ₹${fineAmt} late fee to ${inv.invoice_no}`);
+  };
+
+  const handleSaveExpense = (e) => {
+    e.preventDefault();
+    setExpenses((prev) => [
+      {
+        ...expForm,
+        id: `EXP-${Date.now()}`,
+        tenant_id: activeTenantId,
+        voucher_no: `VCH-${Date.now().toString().slice(-4)}`,
+        submitted_by: currentUser?.name || 'Staff',
+        status: canManage ? 'APPROVED' : 'PENDING',
+      },
+      ...prev,
+    ]);
+    logActivity('Accounting', 'Recorded Expense', `${expForm.title} (₹${expForm.amount})`);
+    showSuccess('Expense Recorded', canManage ? 'Added to Profit & Loss ledger.' : 'Submitted for Accountant approval.');
+    setViewMode('LIST');
   };
 
   const handleSaveStructure = (e) => {
@@ -339,9 +396,15 @@ export default function FeesModule({ selectedChildId }) {
     const targets = Array.isArray(invList) ? invList : [invList];
     const validTargets = targets.filter((f) => Number(f.amount || 0) > Number(f.paid_amount || 0));
     if (validTargets.length === 0) return;
+    const previewLines = validTargets.slice(0, 2).map((inv) => {
+      const stu = tenantStudents.find((s) => s.id === inv.student_id);
+      const due = Math.max(0, Number(inv.amount) - Number(inv.paid_amount));
+      return `${stu?.parent_name || 'Parent'}: Pending ₹${due.toLocaleString('en-IN')}`;
+    });
+    logActivity('Fees', 'Dispatched Due Reminders', `${validTargets.length} personalized reminder(s)`);
     showSuccess(
-      'Fee Reminder Sent',
-      `WhatsApp & SMS payment reminder dispatched for ${validTargets.length} pending invoice(s).`
+      'Personalized Fee Reminders Sent',
+      `${validTargets.length} reminder(s) sent (${previewLines.join(' | ')}${validTargets.length > 2 ? ' ...' : ''}).`
     );
   };
 
@@ -415,6 +478,33 @@ export default function FeesModule({ selectedChildId }) {
       showError('No Receipt Found', 'No payment receipt has been recorded for this invoice yet.');
     }
   };
+
+  // FULL-PAGE ADD SCHOOL EXPENSE / REIMBURSEMENT
+  if (viewMode === 'EXPENSE') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Finance
+            </button>
+            <h2 className="erp-card-title">Add School Expense &amp; Reimbursement Bill</h2>
+          </div>
+          <button type="submit" form="exp-form" className="erp-btn-primary">
+            <Save size={15} /> Save Expense
+          </button>
+        </div>
+        <form id="exp-form" onSubmit={handleSaveExpense} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Expense Title *</label><input className="erp-form-input" required value={expForm.title} onChange={(e) => setExpForm({ ...expForm, title: e.target.value })} placeholder="e.g. Science Lab Equipment or Diesel" /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Category *</label><SearchableSelect options={[{ value: 'Transport Fuel', label: 'Transport Fuel' }, { value: 'Utilities', label: 'Utilities' }, { value: 'Maintenance', label: 'Maintenance' }, { value: 'Teacher Reimbursement', label: 'Teacher Reimbursement' }, { value: 'Postal & Courier', label: 'Postal & Courier' }]} value={expForm.category} onChange={(val) => setExpForm({ ...expForm, category: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Vendor Name</label><input className="erp-form-input" value={expForm.vendor} onChange={(e) => setExpForm({ ...expForm, vendor: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Amount (₹) *</label><input type="number" min={1} className="erp-form-input" required value={expForm.amount} onChange={(e) => setExpForm({ ...expForm, amount: Number(e.target.value) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Expense Date *</label><input type="date" className="erp-form-input" required value={expForm.date} onChange={(e) => setExpForm({ ...expForm, date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Bill Voucher Ref</label><input className="erp-form-input" value={expForm.bill_ref} onChange={(e) => setExpForm({ ...expForm, bill_ref: e.target.value })} placeholder="bill_scan.pdf" /></div>
+        </form>
+      </div>
+    );
+  }
 
   // FULL-PAGE CREATE FEE STRUCTURE
   if (viewMode === 'STRUCTURE') {
@@ -762,7 +852,25 @@ export default function FeesModule({ selectedChildId }) {
             Fee Structures ({filteredStructures.length})
           </button>
         )}
+        {canExpenseAccess && (
+          <button
+            type="button"
+            className={`erp-tab-btn ${subTab === 'expenses' ? 'active' : ''}`}
+            onClick={() => { setSubTab('expenses'); setPage(1); setSearch(''); }}
+          >
+            Expenses &amp; P&amp;L ({filteredExpenses.length})
+          </button>
+        )}
       </div>
+
+      {subTab === 'expenses' && (
+        <div className="modern-kpi-grid" style={{ marginBottom: 16 }}>
+          <div className="modern-kpi-card"><div className="kpi-title-text">Fee Income Collected</div><div className="kpi-value-text" style={{ color: '#059669' }}>₹{totalCollectedAll.toLocaleString('en-IN')}</div></div>
+          <div className="modern-kpi-card"><div className="kpi-title-text">Approved Expenses</div><div className="kpi-value-text" style={{ color: '#ef4444' }}>₹{totalExpensesAll.toLocaleString('en-IN')}</div></div>
+          <div className="modern-kpi-card"><div className="kpi-title-text">Paid Payroll</div><div className="kpi-value-text" style={{ color: '#f59e0b' }}>₹{totalPayrollPaid.toLocaleString('en-IN')}</div></div>
+          <div className="modern-kpi-card"><div className="kpi-title-text">Net Profit &amp; Loss</div><div className="kpi-value-text" style={{ color: netBalance >= 0 ? '#0284c7' : '#ef4444' }}>₹{netBalance.toLocaleString('en-IN')}</div></div>
+        </div>
+      )}
 
       <DataToolbar
         searchValue={search}
@@ -772,20 +880,37 @@ export default function FeesModule({ selectedChildId }) {
             ? 'Search receipt no, invoice no, student...'
             : subTab === 'structures'
             ? 'Search fee structure, class, frequency...'
+            : subTab === 'expenses'
+            ? 'Search expense voucher, category, vendor...'
             : 'Search invoice no, student, fee head...'
         }
         statusOptions={subTab === 'invoices' || subTab === 'dues' ? feeStatuses : []}
         statusValue={statusFilter}
         onStatusChange={subTab === 'invoices' || subTab === 'dues' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
         actionLabel={
-          canManage && subTab === 'structures'
+          subTab === 'expenses'
+            ? 'Add Expense Bill'
+            : canManage && subTab === 'structures'
             ? 'Add Fee Structure'
             : canManage && subTab !== 'receipts'
             ? 'Create Fee Invoice'
             : ''
         }
         onAction={
-          canManage && subTab === 'structures'
+          subTab === 'expenses'
+            ? () => {
+                setExpForm({
+                  title: '',
+                  category: 'Utilities',
+                  vendor: '',
+                  amount: 1500,
+                  date: new Date().toISOString().slice(0, 10),
+                  reimbursement: currentUser?.role === 'TEACHER',
+                  bill_ref: '',
+                });
+                setViewMode('EXPENSE');
+              }
+            : canManage && subTab === 'structures'
             ? () => {
                 setStructForm({
                   program_id: tenantPrograms[0]?.id || '',
@@ -805,7 +930,18 @@ export default function FeesModule({ selectedChildId }) {
       <div className="erp-table-responsive">
         <table className="erp-table">
           <thead>
-            {subTab === 'structures' ? (
+            {subTab === 'expenses' ? (
+              <tr>
+                <th>Voucher</th>
+                <th>Expense Title</th>
+                <th>Category &amp; Vendor</th>
+                <th>Date</th>
+                <th>Submitted By</th>
+                <th>Amount</th>
+                <th>Status</th>
+                {canManage && <th style={{ textAlign: 'right' }}>Actions</th>}
+              </tr>
+            ) : subTab === 'structures' ? (
               <tr>
                 <th>{programLabel}</th>
                 <th>Fee Head</th>
@@ -842,6 +978,36 @@ export default function FeesModule({ selectedChildId }) {
           <tbody>
             {paginatedRows.length === 0 ? (
               <tr><td colSpan={9} className="erp-empty-cell">No records found.</td></tr>
+            ) : subTab === 'expenses' ? (
+              paginatedRows.map((ex) => (
+                <tr key={ex.id}>
+                  <td><code style={{ color: '#0284c7', fontWeight: 700 }}>{ex.voucher_no}</code></td>
+                  <td><strong>{ex.title}</strong><div style={{ fontSize: 11.5, color: '#64748b' }}>Bill: {ex.bill_ref || '-'}</div></td>
+                  <td>{ex.category}<div style={{ fontSize: 11.5, color: '#64748b' }}>{ex.vendor}</div></td>
+                  <td>{ex.date}</td>
+                  <td>{ex.submitted_by}</td>
+                  <td><strong style={{ color: '#ef4444' }}>₹{Number(ex.amount).toLocaleString('en-IN')}</strong></td>
+                  <td><span className={`erp-status-pill ${ex.status === 'APPROVED' ? 'pill-green' : 'pill-amber'}`}>{ex.status}</span></td>
+                  {canManage && (
+                    <td>
+                      <div className="erp-actions-group">
+                        {ex.status !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="erp-btn-primary erp-btn-sm"
+                            onClick={() => {
+                              setExpenses((prev) => prev.map((x) => (x.id === ex.id ? { ...x, status: 'APPROVED' } : x)));
+                              showToast(`${ex.voucher_no} approved for P&L`);
+                            }}
+                          >
+                            Approve
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))
             ) : subTab === 'structures' ? (
               paginatedRows.map((fs) => {
                 const progName = tenantPrograms.find((p) => p.id === fs.program_id)?.name || '-';
@@ -896,6 +1062,16 @@ export default function FeesModule({ selectedChildId }) {
                             onClick={() => openLatestReceiptForInvoice(inv)}
                           >
                             <Receipt size={14} />
+                          </button>
+                        )}
+                        {canManage && balance > 0 && (
+                          <button
+                            type="button"
+                            className="erp-btn-secondary erp-btn-sm"
+                            title="Add ₹250 Late Fine"
+                            onClick={() => applyLateFine(inv)}
+                          >
+                            +Fine
                           </button>
                         )}
                         {canManage && balance > 0 && (

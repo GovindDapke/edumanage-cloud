@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Download, Edit3, Save, Trash2, Trophy } from 'lucide-react';
+import { ArrowLeft, Calendar, Download, Edit3, Save, Trash2, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
@@ -19,19 +19,44 @@ export default function SportsModule({ selectedChildId }) {
     setSportsParticipations,
     getStatusOptions,
     hasPermission,
+    logActivity,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('participants');
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CLUB_FORM' | 'PART_FORM'
+  const [subTab, setSubTab] = useState('participants'); // 'participants' | 'clubs' | 'matches'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'CLUB_FORM' | 'PART_FORM' | 'MATCH_FORM'
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const [matches, setMatches] = useState([
+    {
+      id: 'MAT-101',
+      title: 'Inter-House Cricket Cup Quarterfinal',
+      sport: 'Cricket',
+      ground: 'Main Oval Turf',
+      match_date: '2026-12-11',
+      time_slot: '03:30 PM - 05:30 PM',
+      equipment_kit: '2 Match Kits, 6 Balls, Stumps Issued',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'MAT-102',
+      title: 'District U-17 Athletics Trials',
+      sport: 'Athletics',
+      ground: '400m Synthetic Track',
+      match_date: '2026-12-16',
+      time_slot: '08:30 AM - 12:30 PM',
+      equipment_kit: 'Stopwatch Set & Starting Blocks',
+      status: 'SCHEDULED',
+    },
+  ]);
+
   const [editingClubId, setEditingClubId] = useState(null);
   const [editingPartId, setEditingPartId] = useState(null);
   const [clubForm, setClubForm] = useState({});
   const [partForm, setPartForm] = useState({});
+  const [matchForm, setMatchForm] = useState({});
 
   const canManage = hasPermission('sports', 'create') || hasPermission('sports', 'edit');
   const canDelete = hasPermission('sports', 'delete');
@@ -64,8 +89,29 @@ export default function SportsModule({ selectedChildId }) {
       });
   }, [sportsParticipations, activeTenantId, currentUser, selectedChildId, tenantStudents, tenantClubs, search, statusFilter]);
 
-  const activeList = subTab === 'clubs' ? filteredClubs : filteredParticipants;
+  const activeList = subTab === 'clubs' ? filteredClubs : subTab === 'matches' ? matches : filteredParticipants;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const openAddMatch = () => {
+    setMatchForm({
+      title: '',
+      sport: tenantClubs[0]?.name || 'Football',
+      ground: 'Main Ground',
+      match_date: new Date().toISOString().slice(0, 10),
+      time_slot: '04:00 PM - 05:30 PM',
+      equipment_kit: 'Standard Match Kit',
+      status: 'SCHEDULED',
+    });
+    setViewMode('MATCH_FORM');
+  };
+
+  const saveMatch = (e) => {
+    e.preventDefault();
+    setMatches((prev) => [{ ...matchForm, id: `MAT-${Date.now()}` }, ...prev]);
+    logActivity('Sports', 'Ground & Match Scheduled', `${matchForm.title} (${matchForm.ground})`);
+    showSuccess('Match & Ground Slot Booked');
+    setViewMode('LIST');
+  };
 
   const openAddClub = () => {
     setEditingClubId(null);
@@ -235,6 +281,33 @@ export default function SportsModule({ selectedChildId }) {
     );
   }
 
+  if (viewMode === 'MATCH_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Matches
+            </button>
+            <h2 className="erp-card-title">Schedule Match &amp; Book Sports Ground</h2>
+          </div>
+          <button type="submit" form="match-form" className="erp-btn-primary">
+            <Save size={15} /> Book Ground &amp; Match
+          </button>
+        </div>
+
+        <form id="match-form" onSubmit={saveMatch} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Tournament or Match Title *</label><input className="erp-form-input" required value={matchForm.title || ''} onChange={(e) => setMatchForm({ ...matchForm, title: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Sport Discipline *</label><input className="erp-form-input" required value={matchForm.sport || ''} onChange={(e) => setMatchForm({ ...matchForm, sport: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Ground or Court *</label><input className="erp-form-input" required value={matchForm.ground || ''} onChange={(e) => setMatchForm({ ...matchForm, ground: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Date *</label><input type="date" className="erp-form-input" required value={matchForm.match_date || ''} onChange={(e) => setMatchForm({ ...matchForm, match_date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Time Slot</label><input className="erp-form-input" value={matchForm.time_slot || ''} onChange={(e) => setMatchForm({ ...matchForm, time_slot: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Sports Equipment Kit</label><input className="erp-form-input" value={matchForm.equipment_kit || ''} onChange={(e) => setMatchForm({ ...matchForm, equipment_kit: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="erp-card">
       <div className="erp-card-header">
@@ -254,17 +327,20 @@ export default function SportsModule({ selectedChildId }) {
         <button type="button" className={`erp-tab-btn ${subTab === 'clubs' ? 'active' : ''}`} onClick={() => { setSubTab('clubs'); setPage(1); setSearch(''); }}>
           Sports &amp; Clubs Directory ({tenantClubs.length})
         </button>
+        <button type="button" className={`erp-tab-btn ${subTab === 'matches' ? 'active' : ''}`} onClick={() => { setSubTab('matches'); setPage(1); setSearch(''); }}>
+          <Calendar size={14} style={{ marginRight: 5, verticalAlign: 'middle' }} /> Match Fixtures &amp; Ground Booking ({matches.length})
+        </button>
       </div>
 
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={subTab === 'clubs' ? 'Search club, coach, category...' : 'Search student, club, achievement...'}
+        searchPlaceholder={subTab === 'clubs' ? 'Search club, coach, category...' : subTab === 'matches' ? 'Search match, ground, equipment...' : 'Search student, club, achievement...'}
         statusOptions={subTab === 'participants' ? sportsStatuses : []}
         statusValue={statusFilter}
         onStatusChange={subTab === 'participants' ? (val) => { setStatusFilter(val); setPage(1); } : undefined}
-        actionLabel={canManage ? (subTab === 'clubs' ? 'Add Club' : 'Enroll Student') : ''}
-        onAction={canManage ? (subTab === 'clubs' ? openAddClub : openAddParticipant) : null}
+        actionLabel={canManage ? (subTab === 'clubs' ? 'Add Club' : subTab === 'matches' ? 'Book Ground & Match' : 'Enroll Student') : ''}
+        onAction={canManage ? (subTab === 'clubs' ? openAddClub : subTab === 'matches' ? openAddMatch : openAddParticipant) : null}
       />
 
       <div className="erp-table-responsive">
@@ -279,6 +355,15 @@ export default function SportsModule({ selectedChildId }) {
                 <th>Venue</th>
                 <th>Seats</th>
                 {(canManage || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}
+              </tr>
+            ) : subTab === 'matches' ? (
+              <tr>
+                <th>Match or Event</th>
+                <th>Sport</th>
+                <th>Ground Slot</th>
+                <th>Date &amp; Time</th>
+                <th>Equipment Kit</th>
+                <th>Booking</th>
               </tr>
             ) : (
               <tr>
@@ -321,11 +406,53 @@ export default function SportsModule({ selectedChildId }) {
                   )}
                 </tr>
               ))
+            ) : subTab === 'matches' ? (
+              paginatedRows.map((m) => (
+                <tr key={m.id}>
+                  <td><strong>{m.title}</strong></td>
+                  <td><span className="erp-status-pill pill-purple">{m.sport}</span></td>
+                  <td>{m.ground}</td>
+                  <td>{m.match_date} <div style={{ fontSize: 11, color: '#64748b' }}>{m.time_slot}</div></td>
+                  <td>{m.equipment_kit}</td>
+                  <td>
+                    <span className={`erp-status-pill ${m.status === 'CONFIRMED' ? 'pill-green' : 'pill-blue'}`}>
+                      {m.status === 'CONFIRMED' ? 'Ground Confirmed' : 'Scheduled'}
+                    </span>
+                  </td>
+                </tr>
+              ))
             ) : (
               paginatedRows.map((p) => {
                 const stu = tenantStudents.find((s) => s.id === p.student_id);
                 const club = tenantClubs.find((c) => c.id === p.sport_id);
-                return (
+                if (viewMode === 'MATCH_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Matches
+            </button>
+            <h2 className="erp-card-title">Schedule Match &amp; Book Sports Ground</h2>
+          </div>
+          <button type="submit" form="match-form" className="erp-btn-primary">
+            <Save size={15} /> Book Ground &amp; Match
+          </button>
+        </div>
+
+        <form id="match-form" onSubmit={saveMatch} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Tournament or Match Title *</label><input className="erp-form-input" required value={matchForm.title || ''} onChange={(e) => setMatchForm({ ...matchForm, title: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Sport Discipline *</label><input className="erp-form-input" required value={matchForm.sport || ''} onChange={(e) => setMatchForm({ ...matchForm, sport: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Ground or Court *</label><input className="erp-form-input" required value={matchForm.ground || ''} onChange={(e) => setMatchForm({ ...matchForm, ground: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Date *</label><input type="date" className="erp-form-input" required value={matchForm.match_date || ''} onChange={(e) => setMatchForm({ ...matchForm, match_date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Time Slot</label><input className="erp-form-input" value={matchForm.time_slot || ''} onChange={(e) => setMatchForm({ ...matchForm, time_slot: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Sports Equipment Kit</label><input className="erp-form-input" value={matchForm.equipment_kit || ''} onChange={(e) => setMatchForm({ ...matchForm, equipment_kit: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  return (
                   <tr key={p.id}>
                     <td>
                       <div style={{ fontWeight: 700 }}>{stu?.full_name || p.student_id}</div>
