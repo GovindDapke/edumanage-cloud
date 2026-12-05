@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Award, CheckCircle2, Download, Edit3, Eye, Layers, Printer, Save, Sparkles, Ticket, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Award, CheckCircle2, Download, Edit3, Eye, FileText, Layers, Printer, Save, ShieldAlert, Sparkles, Ticket, Trash2, Upload } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { EXAM_TYPES } from '../data/seedData';
 import DataToolbar from '../components/common/DataToolbar';
@@ -47,14 +47,24 @@ export default function ExamsModule({ selectedChildId }) {
     setExamSchedules,
     examMarks,
     setExamMarks,
+    questionPapers,
+    setQuestionPapers,
+    examDuties,
+    setExamDuties,
+    malpracticeLogs,
+    setMalpracticeLogs,
     getStatusOptions,
     hasPermission,
     logActivity,
     moveToRecycleBin,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('marks'); // 'schedules' | 'marks'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'IMPORT_MARKS' | 'REPORT' | 'HALL_TICKET'
+  const [subTab, setSubTab] = useState('marks'); // 'marks' | 'schedules' | 'papers' | 'duties' | 'malpractice'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'ADD_SCHED' | 'ADD_MARK' | 'BULK_MARKS' | 'IMPORT_MARKS' | 'REPORT' | 'HALL_TICKET' | 'BATCH_PRINT' | 'QP_FORM' | 'DUTY_FORM' | 'MAL_FORM'
+  const [batchPrintType, setBatchPrintType] = useState('REPORT'); // 'REPORT' | 'ADMIT'
+  const [qpForm, setQpForm] = useState({});
+  const [dutyForm, setDutyForm] = useState({});
+  const [malForm, setMalForm] = useState({});
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [examTypeFilter, setExamTypeFilter] = useState('');
@@ -134,8 +144,84 @@ export default function ExamsModule({ selectedChildId }) {
       });
   }, [examMarks, activeTenantId, currentUser, selectedChildId, examTypeFilter, programFilter, tenantStudents, tenantSubjects, search, statusFilter]);
 
-  const activeList = subTab === 'schedules' ? filteredSchedules : filteredMarks;
+  const tenantPapers = (questionPapers || []).filter((q) => q.tenant_id === activeTenantId);
+  const tenantDuties = (examDuties || []).filter((d) => d.tenant_id === activeTenantId);
+  const tenantMalpractice = (malpracticeLogs || []).filter((m) => m.tenant_id === activeTenantId);
+  const gradingMode = activeInstitution?.grading_mode || 'BOTH';
+
+  const studentRankMap = useMemo(() => {
+    const scores = tenantStudents.map((stu) => {
+      const sMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === stu.id && m.approval_status !== 'PENDING_APPROVAL');
+      const obt = sMarks.reduce((a, m) => a + Number(m.marks_obtained || 0), 0);
+      const maxM = sMarks.reduce((a, m) => a + Number(m.max_marks || 0), 0);
+      return { id: stu.id, pct: maxM > 0 ? (obt / maxM) * 100 : -1 };
+    });
+    scores.sort((a, b) => b.pct - a.pct);
+    const map = {};
+    scores.forEach((s, i) => {
+      map[s.id] = s.pct >= 0 ? i + 1 : '-';
+    });
+    return map;
+  }, [tenantStudents, examMarks, activeTenantId]);
+
+  const activeList =
+    subTab === 'schedules'
+      ? filteredSchedules
+      : subTab === 'papers'
+      ? tenantPapers
+      : subTab === 'duties'
+      ? tenantDuties
+      : subTab === 'malpractice'
+      ? tenantMalpractice
+      : filteredMarks;
   const { rows: paginatedRows, safePage } = paginateItems(activeList, page, pageSize);
+
+  const openAddQp = () => {
+    setQpForm({ exam_name: 'Final Term Examination 2026', program_id: tenantPrograms[0]?.id || '', subject_id: tenantSubjects[0]?.id || '', file_name: '', instructions: 'Closed book exam.', format_verified: false });
+    setViewMode('QP_FORM');
+  };
+
+  const saveQp = (e) => {
+    e.preventDefault();
+    setQuestionPapers((prev) => [{ ...qpForm, id: `QP-${Date.now()}`, tenant_id: activeTenantId, uploaded_by: currentUser?.name || 'Examiner', uploaded_at: new Date().toISOString().slice(0, 10) }, ...prev]);
+    logActivity('Examinations', 'Question Paper Uploaded', qpForm.file_name || qpForm.exam_name);
+    showSuccess('Question Paper Added');
+    setSubTab('papers');
+    setViewMode('LIST');
+  };
+
+  const toggleVerifyQp = (qp) => {
+    setQuestionPapers((prev) => prev.map((q) => (q.id === qp.id ? { ...q, format_verified: !q.format_verified } : q)));
+    showToast(qp.format_verified ? 'Verification reset' : 'Paper format verified & sealed', 'success');
+  };
+
+  const openAddDuty = () => {
+    setDutyForm({ exam_name: 'Final Term Examination 2026', exam_date: '2026-12-15', time_slot: '09:30 AM - 12:30 PM', room: 'Exam Hall A', roll_range: '10A-01 to 10A-30', invigilator: currentUser?.name || 'Teacher', status: 'ASSIGNED' });
+    setViewMode('DUTY_FORM');
+  };
+
+  const saveDuty = (e) => {
+    e.preventDefault();
+    setExamDuties((prev) => [{ ...dutyForm, id: `ED-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+    logActivity('Examinations', 'Exam Duty & Seating Assigned', `${dutyForm.room} (${dutyForm.roll_range})`);
+    showSuccess('Exam Duty & Seating Assigned');
+    setSubTab('duties');
+    setViewMode('LIST');
+  };
+
+  const openAddMal = () => {
+    setMalForm({ student_id: tenantStudents[0]?.id || '', exam_name: 'Mid-Term Exam 2026', date: new Date().toISOString().slice(0, 10), room: 'Hall A', description: '', action_taken: 'Pending Principal Review', status: 'OPEN' });
+    setViewMode('MAL_FORM');
+  };
+
+  const saveMal = (e) => {
+    e.preventDefault();
+    setMalpracticeLogs((prev) => [{ ...malForm, id: `MAL-${Date.now()}`, tenant_id: activeTenantId, reported_by: currentUser?.name || 'Invigilator' }, ...prev]);
+    logActivity('Examinations', 'Malpractice Incident Logged', malForm.description);
+    showSuccess('Malpractice Report Logged');
+    setSubTab('malpractice');
+    setViewMode('LIST');
+  };
 
   const openAddSchedule = () => {
     setEditingSchedId(null);
@@ -786,6 +872,131 @@ export default function ExamsModule({ selectedChildId }) {
     );
   }
 
+  if (viewMode === 'QP_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}><ArrowLeft size={14} /> Back</button>
+            <h2 className="erp-card-title">Upload Subject Question Paper</h2>
+          </div>
+          <button type="submit" form="qp-form" className="erp-btn-primary"><Save size={15} /> Save Paper</button>
+        </div>
+        <form id="qp-form" onSubmit={saveQp} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Exam Title *</label><input className="erp-form-input" required value={qpForm.exam_name || ''} onChange={(e) => setQpForm({ ...qpForm, exam_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">{activeInstitution?.program_label || 'Class'} *</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={qpForm.program_id || ''} onChange={(val) => setQpForm({ ...qpForm, program_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Subject *</label><SearchableSelect options={tenantSubjects.map((s) => ({ value: s.id, label: s.name }))} value={qpForm.subject_id || ''} onChange={(val) => setQpForm({ ...qpForm, subject_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Paper PDF / Doc File *</label><input type="file" accept=".pdf,.doc,.docx" className="erp-form-input" onChange={(e) => setQpForm({ ...qpForm, file_name: e.target.files?.[0]?.name || 'QuestionPaper.pdf' })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Exam Instructions</label><input className="erp-form-input" value={qpForm.instructions || ''} onChange={(e) => setQpForm({ ...qpForm, instructions: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'DUTY_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}><ArrowLeft size={14} /> Back</button>
+            <h2 className="erp-card-title">Assign Exam Invigilation Duty &amp; Seating Plan</h2>
+          </div>
+          <button type="submit" form="duty-form" className="erp-btn-primary"><Save size={15} /> Save Duty Plan</button>
+        </div>
+        <form id="duty-form" onSubmit={saveDuty} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Exam *</label><input className="erp-form-input" required value={dutyForm.exam_name || ''} onChange={(e) => setDutyForm({ ...dutyForm, exam_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Date *</label><input type="date" className="erp-form-input" required value={dutyForm.exam_date || ''} onChange={(e) => setDutyForm({ ...dutyForm, exam_date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Time Slot *</label><input className="erp-form-input" required value={dutyForm.time_slot || ''} onChange={(e) => setDutyForm({ ...dutyForm, time_slot: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Hall / Room *</label><input className="erp-form-input" required value={dutyForm.room || ''} onChange={(e) => setDutyForm({ ...dutyForm, room: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Roll No Range *</label><input className="erp-form-input" required value={dutyForm.roll_range || ''} onChange={(e) => setDutyForm({ ...dutyForm, roll_range: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Invigilator Name *</label><input className="erp-form-input" required value={dutyForm.invigilator || ''} onChange={(e) => setDutyForm({ ...dutyForm, invigilator: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'MAL_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}><ArrowLeft size={14} /> Back</button>
+            <h2 className="erp-card-title">Report Exam Malpractice Incident</h2>
+          </div>
+          <button type="submit" form="mal-form" className="erp-btn-primary"><Save size={15} /> Log Incident</button>
+        </div>
+        <form id="mal-form" onSubmit={saveMal} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={malForm.student_id || ''} onChange={(val) => setMalForm({ ...malForm, student_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Exam Name *</label><input className="erp-form-input" required value={malForm.exam_name || ''} onChange={(e) => setMalForm({ ...malForm, exam_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Date</label><input type="date" className="erp-form-input" value={malForm.date || ''} onChange={(e) => setMalForm({ ...malForm, date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Hall / Room</label><input className="erp-form-input" value={malForm.room || ''} onChange={(e) => setMalForm({ ...malForm, room: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Incident Details *</label><textarea rows={3} className="erp-form-textarea" required value={malForm.description || ''} onChange={(e) => setMalForm({ ...malForm, description: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Recommended Action</label><input className="erp-form-input" value={malForm.action_taken || ''} onChange={(e) => setMalForm({ ...malForm, action_taken: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'BATCH_PRINT') {
+    const classStudents = tenantStudents.filter((s) => !programFilter || s.program_id === programFilter);
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}><ArrowLeft size={14} /> Back to Exams</button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className={`erp-btn-sm ${batchPrintType === 'REPORT' ? 'erp-btn-primary' : 'erp-btn-secondary'}`} onClick={() => setBatchPrintType('REPORT')}>
+              All Report Cards ({classStudents.length})
+            </button>
+            <button type="button" className={`erp-btn-sm ${batchPrintType === 'ADMIT' ? 'erp-btn-primary' : 'erp-btn-secondary'}`} onClick={() => setBatchPrintType('ADMIT')}>
+              All Admit Cards ({classStudents.length})
+            </button>
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print All ({classStudents.length}) Sheets
+            </button>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {classStudents.map((stu) => {
+            const sMarks = examMarks.filter((m) => m.tenant_id === activeTenantId && m.student_id === stu.id);
+            const obt = sMarks.reduce((a, m) => a + Number(m.marks_obtained || 0), 0);
+            const maxM = sMarks.reduce((a, m) => a + Number(m.max_marks || 0), 0);
+            const pct = maxM > 0 ? ((obt / maxM) * 100).toFixed(1) : '0.0';
+            const rank = studentRankMap[stu.id] || '-';
+            return (
+              <div key={stu.id} className="receipt-sheet" style={{ borderTop: '5px solid #0284c7' }}>
+                <div className="receipt-header">
+                  <div>
+                    <h3 style={{ margin: 0 }}>{activeInstitution?.name} — {batchPrintType === 'ADMIT' ? 'Hall Ticket / Admit Card' : 'Student Report Card'}</h3>
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      {stu.full_name} • Adm: {stu.admission_no} • Roll: {stu.roll_no} • {tenantPrograms.find((p) => p.id === stu.program_id)?.name || '-'}
+                    </div>
+                  </div>
+                  {batchPrintType === 'REPORT' ? (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <span className="erp-status-pill pill-purple">Rank #{rank}</span>
+                      <span className="erp-status-pill pill-blue">{pct}%</span>
+                    </div>
+                  ) : (
+                    <span className="erp-status-pill pill-green">Verified Candidate</span>
+                  )}
+                </div>
+                {batchPrintType === 'REPORT' ? (
+                  <div style={{ fontSize: 12.5 }}>
+                    {sMarks.length === 0 ? 'No approved exam scores recorded yet.' : `${sMarks.length} subject evaluation(s) — Aggregate: ${obt} / ${maxM} (${pct}%)`}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12.5 }}>
+                    {examSchedules.filter((es) => es.tenant_id === activeTenantId && es.program_id === stu.program_id).length} scheduled paper(s) • Hall Ticket Active
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   // FULL-PAGE MULTI-EXAM PRINTABLE REPORT CARD
   if (viewMode === 'REPORT' && reportStudent) {
     const isRestrictedViewer = ['STUDENT', 'PARENT'].includes(currentUser?.role);
@@ -872,8 +1083,10 @@ export default function ExamsModule({ selectedChildId }) {
                 {activeInstitution?.city}, {activeInstitution?.state} • {reportExamType ? getExamTypeLabel(reportExamType) : 'Consolidated Multi-Exam'} Report Card
               </div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <span className="erp-status-pill pill-blue">Overall: {pct}%</span>
+            <div style={{ textAlign: 'right', display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <span className="erp-status-pill pill-purple">Class Rank: #{studentRankMap[reportStudent.id] || '-'}</span>
+              {gradingMode !== 'GRADE' && <span className="erp-status-pill pill-blue">Overall: {pct}%</span>}
+              {gradingMode === 'GRADE' && <span className="erp-status-pill pill-green">Grade: {computeAutoGrade(totalObt, totalMax)}</span>}
             </div>
           </div>
 
@@ -961,6 +1174,13 @@ export default function ExamsModule({ selectedChildId }) {
           <button
             type="button"
             className="erp-btn-secondary"
+            onClick={() => setViewMode('BATCH_PRINT')}
+          >
+            <Printer size={15} /> Batch Print All Cards &amp; Sheets
+          </button>
+          <button
+            type="button"
+            className="erp-btn-secondary"
             onClick={() => {
               setTicketStudentId(tenantStudents[0]?.id || '');
               setViewMode('HALL_TICKET');
@@ -989,28 +1209,33 @@ export default function ExamsModule({ selectedChildId }) {
         </div>
       </div>
 
-      <div className="erp-tabs">
-        <button
-          type="button"
-          className={`erp-tab-btn ${subTab === 'marks' ? 'active' : ''}`}
-          onClick={() => { setSubTab('marks'); setStatusFilter(''); setPage(1); setSearch(''); }}
-        >
-          Marks Entry &amp; Multi-Exam Results ({filteredMarks.length})
+      <div className="erp-tabs" style={{ flexWrap: 'wrap' }}>
+        <button type="button" className={`erp-tab-btn ${subTab === 'marks' ? 'active' : ''}`} onClick={() => { setSubTab('marks'); setStatusFilter(''); setPage(1); setSearch(''); }}>
+          Marks &amp; Multi-Exam Results ({filteredMarks.length})
         </button>
-        <button
-          type="button"
-          className={`erp-tab-btn ${subTab === 'schedules' ? 'active' : ''}`}
-          onClick={() => { setSubTab('schedules'); setStatusFilter(''); setPage(1); setSearch(''); }}
-        >
+        <button type="button" className={`erp-tab-btn ${subTab === 'schedules' ? 'active' : ''}`} onClick={() => { setSubTab('schedules'); setStatusFilter(''); setPage(1); setSearch(''); }}>
           Exam Schedule &amp; Date Sheet ({filteredSchedules.length})
         </button>
+        {!['STUDENT', 'PARENT'].includes(currentUser?.role) && (
+          <>
+            <button type="button" className={`erp-tab-btn ${subTab === 'papers' ? 'active' : ''}`} onClick={() => { setSubTab('papers'); setPage(1); }}>
+              <FileText size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Question Papers ({tenantPapers.length})
+            </button>
+            <button type="button" className={`erp-tab-btn ${subTab === 'duties' ? 'active' : ''}`} onClick={() => { setSubTab('duties'); setPage(1); }}>
+              Exam Duty &amp; Seating ({tenantDuties.length})
+            </button>
+            <button type="button" className={`erp-tab-btn ${subTab === 'malpractice' ? 'active' : ''}`} onClick={() => { setSubTab('malpractice'); setPage(1); }}>
+              <ShieldAlert size={14} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Malpractice Logs ({tenantMalpractice.length})
+            </button>
+          </>
+        )}
       </div>
 
       <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
-        searchPlaceholder={subTab === 'schedules' ? 'Search exam, subject, hall...' : 'Search student, subject, exam...'}
-        statusOptions={subTab === 'schedules' ? schedStatuses : examStatuses}
+        searchPlaceholder={subTab === 'schedules' ? 'Search exam, subject, hall...' : 'Search records...'}
+        statusOptions={subTab === 'schedules' ? schedStatuses : subTab === 'marks' ? examStatuses : []}
         statusValue={statusFilter}
         onStatusChange={(val) => { setStatusFilter(val); setPage(1); }}
         extraFilters={
@@ -1034,8 +1259,32 @@ export default function ExamsModule({ selectedChildId }) {
             </div>
           </>
         }
-        actionLabel={canEdit ? (subTab === 'schedules' ? 'Schedule Exam' : 'Enter Marks') : ''}
-        onAction={canEdit ? (subTab === 'schedules' ? openAddSchedule : openAddMark) : null}
+        actionLabel={
+          canEdit
+            ? subTab === 'schedules'
+              ? 'Schedule Exam'
+              : subTab === 'papers'
+              ? 'Upload Question Paper'
+              : subTab === 'duties'
+              ? 'Assign Duty & Seating'
+              : subTab === 'malpractice'
+              ? 'Report Incident'
+              : 'Enter Marks'
+            : ''
+        }
+        onAction={
+          canEdit
+            ? subTab === 'schedules'
+              ? openAddSchedule
+              : subTab === 'papers'
+              ? openAddQp
+              : subTab === 'duties'
+              ? openAddDuty
+              : subTab === 'malpractice'
+              ? openAddMal
+              : openAddMark
+            : null
+        }
       />
 
       <div className="erp-table-responsive">
@@ -1053,6 +1302,34 @@ export default function ExamsModule({ selectedChildId }) {
                 <th>Max / Pass</th>
                 <th>Status</th>
                 {(canEdit || canDelete) && <th style={{ textAlign: 'right' }}>Actions</th>}
+              </tr>
+            ) : subTab === 'papers' ? (
+              <tr>
+                <th>Exam</th>
+                <th>{activeInstitution?.program_label || 'Class'} &amp; Subject</th>
+                <th>Paper File</th>
+                <th>Instructions</th>
+                <th>Uploaded By</th>
+                <th>Verification</th>
+                {canApproveMarks && <th style={{ textAlign: 'right' }}>Action</th>}
+              </tr>
+            ) : subTab === 'duties' ? (
+              <tr>
+                <th>Exam</th>
+                <th>Date &amp; Time</th>
+                <th>Hall / Room</th>
+                <th>Seating Roll Range</th>
+                <th>Invigilator</th>
+                <th>Status</th>
+              </tr>
+            ) : subTab === 'malpractice' ? (
+              <tr>
+                <th>Date</th>
+                <th>Student</th>
+                <th>Exam &amp; Hall</th>
+                <th>Incident Details</th>
+                <th>Action Taken</th>
+                <th>Reported By</th>
               </tr>
             ) : (
               <tr>
@@ -1072,6 +1349,49 @@ export default function ExamsModule({ selectedChildId }) {
           <tbody>
             {paginatedRows.length === 0 ? (
               <tr><td colSpan={11} className="erp-empty-cell">No examination records found.</td></tr>
+            ) : subTab === 'papers' ? (
+              paginatedRows.map((qp) => (
+                <tr key={qp.id}>
+                  <td><strong>{qp.exam_name}</strong></td>
+                  <td>{tenantPrograms.find((p) => p.id === qp.program_id)?.name || '-'} • {tenantSubjects.find((s) => s.id === qp.subject_id)?.name || '-'}</td>
+                  <td><code>{qp.file_name || 'Paper.pdf'}</code></td>
+                  <td>{qp.instructions}</td>
+                  <td>{qp.uploaded_by} <div style={{ fontSize: 11, color: '#64748b' }}>{qp.uploaded_at}</div></td>
+                  <td><span className={`erp-status-pill ${qp.format_verified ? 'pill-green' : 'pill-amber'}`}>{qp.format_verified ? 'Verified & Sealed' : 'Pending Verification'}</span></td>
+                  {canApproveMarks && (
+                    <td style={{ textAlign: 'right' }}>
+                      <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => toggleVerifyQp(qp)}>
+                        {qp.format_verified ? 'Unseal' : 'Verify Format'}
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
+            ) : subTab === 'duties' ? (
+              paginatedRows.map((dt) => (
+                <tr key={dt.id}>
+                  <td><strong>{dt.exam_name}</strong></td>
+                  <td>{dt.exam_date} <div style={{ fontSize: 11, color: '#64748b' }}>{dt.time_slot}</div></td>
+                  <td><strong>{dt.room}</strong></td>
+                  <td><span className="erp-status-pill pill-blue">{dt.roll_range}</span></td>
+                  <td>{dt.invigilator}</td>
+                  <td><span className="erp-status-pill pill-green">{dt.status}</span></td>
+                </tr>
+              ))
+            ) : subTab === 'malpractice' ? (
+              paginatedRows.map((mal) => {
+                const stu = tenantStudents.find((s) => s.id === mal.student_id);
+                return (
+                  <tr key={mal.id}>
+                    <td><strong>{mal.date}</strong></td>
+                    <td><strong>{stu?.full_name || mal.student_id}</strong></td>
+                    <td>{mal.exam_name} ({mal.room})</td>
+                    <td>{mal.description}</td>
+                    <td>{mal.action_taken}</td>
+                    <td>{mal.reported_by}</td>
+                  </tr>
+                );
+              })
             ) : subTab === 'schedules' ? (
               paginatedRows.map((es) => (
                 <tr key={es.id}>

@@ -308,3 +308,36 @@ export const INITIAL_ACTIVITY_LOGS = [
 export const INITIAL_RECYCLE_BIN = [
   { id: 'BIN-1', tenant_id: 'TENANT_ABC', entity_type: 'Notice', label: 'Draft Diwali Notice (Old)', deleted_by: 'Dr. Ananya Deshmukh', deleted_at: '2026-11-28', expires_in_days: 15, payload: { id: 'NTC-OLD-1', tenant_id: 'TENANT_ABC', title: 'Draft Diwali Notice (Old)', target_role: 'ALL', channel: 'In-App', message: 'School holiday schedule notice.', date: '2026-11-10', posted_by: 'Dr. Ananya Deshmukh' } },
 ];
+
+export const INITIAL_SUBSTITUTIONS = [
+  { id: 'SUBS-1', tenant_id: 'TENANT_ABC', date: '2026-12-05', time_slot: '09:30 - 10:20', program_id: 'PRG-ABC-10', division_id: 'DIV-ABC-10A', absent_teacher: 'Sneha Joshi', substitute_teacher: 'Prof. Rajesh Kulkarni', subject_name: 'Science Revision', reason: 'Faculty Medical Leave' },
+];
+
+export const INITIAL_QUESTION_PAPERS = [
+  { id: 'QP-1', tenant_id: 'TENANT_ABC', exam_name: 'Mid-Term Exam 2026', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-MATH', file_name: 'Math_Class10_SetA.pdf', uploaded_by: 'Manish Tiwari (Examiner)', uploaded_at: '2026-11-20', instructions: 'Calculators not allowed; 3 hours duration.', format_verified: true },
+  { id: 'QP-2', tenant_id: 'TENANT_ABC', exam_name: 'Final Term 2026', program_id: 'PRG-ABC-10', subject_id: 'SUB-ABC-SCI', file_name: 'Science_Class10_Draft.pdf', uploaded_by: 'Sneha Joshi', uploaded_at: '2026-12-02', instructions: 'Section A Objective + Section B Theory.', format_verified: false },
+];
+
+export const INITIAL_EXAM_DUTIES = [
+  { id: 'ED-1', tenant_id: 'TENANT_ABC', exam_name: 'Final Term Examination 2026', exam_date: '2026-12-15', time_slot: '09:30 AM - 12:30 PM', room: 'Exam Hall A', roll_range: '10A-01 to 10A-30', invigilator: 'Prof. Rajesh Kulkarni', status: 'ASSIGNED' },
+  { id: 'ED-2', tenant_id: 'TENANT_ABC', exam_name: 'Final Term Examination 2026', exam_date: '2026-12-16', time_slot: '09:30 AM - 12:30 PM', room: 'Exam Hall B', roll_range: '12A-01 to 12A-25', invigilator: 'Sneha Joshi', status: 'ASSIGNED' },
+];
+
+export const INITIAL_MALPRACTICE_LOGS = [
+  { id: 'MAL-1', tenant_id: 'TENANT_ABC', student_id: 'STU-ABC-03', exam_name: 'Mid-Term Exam 2026', date: '2026-10-14', room: 'Hall A', reported_by: 'Manish Tiwari (Examiner)', description: 'Written formula chit found during Physics paper', action_taken: 'Paper flagged for Principal review', status: 'RESOLVED' },
+];
+
+export const INITIAL_CALL_LOGS = [
+  { id: 'CALL-1', tenant_id: 'TENANT_ABC', caller_name: 'Vikram Nair (Prospective Parent)', phone: '+91 98221 55410', direction: 'INCOMING', department: 'Admission Desk', summary: 'Asked about Class 6 CBSE fee structure and bus availability on Hinjewadi route.', transferred_to: 'Dr. Ananya Deshmukh (Admin)', date: '2026-12-04 10:40 AM', status: 'FOLLOW_UP' },
+  { id: 'CALL-2', tenant_id: 'TENANT_ABC', caller_name: 'Ramesh Sharma', phone: '+91 98230 99001', direction: 'INCOMING', department: 'Transport', summary: 'Confirmed Bus RT-01 morning stop timing update.', transferred_to: 'Suresh Jadhav (Bus Driver)', date: '2026-12-04 07:35 AM', status: 'CLOSED' },
+];
+
+export const INITIAL_CLASS_ACTIVITIES = [
+  { id: 'ACTV-1', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', division_id: 'DIV-ABC-10A', teacher_name: 'Sneha Joshi', title: 'Optics Prism Lab Demonstration', description: 'Students measured angle of deviation across crown glass prisms.', media_name: 'optics_lab_demo.jpg', media_type: 'IMAGE', media_size_mb: 0.7, date: '2026-12-03' },
+  { id: 'ACTV-2', tenant_id: 'TENANT_ABC', program_id: 'PRG-ABC-10', division_id: 'DIV-ABC-10A', teacher_name: 'Prof. Rajesh Kulkarni', title: 'Quadratic Equations Quick Audio Recap', description: '5-minute revision voice summary for home practice.', media_name: 'algebra_recap.mp3', media_type: 'AUDIO', media_size_mb: 1.4, date: '2026-12-04' },
+];
+
+export const INITIAL_HISTORICAL_MARKS = [
+  { id: 'HIST-1', tenant_id: 'TENANT_ABC', academic_year: '2025-26', prev_class: 'Class 9', student_id: 'STU-ABC-01', exam_name: 'Annual Final Exam 2025-26', total_obtained: 462, total_max: 500, percentage: 92.4, grade: 'A+', rank: 1, result: 'PROMOTED' },
+  { id: 'HIST-2', tenant_id: 'TENANT_ABC', academic_year: '2025-26', prev_class: 'Class 9', student_id: 'STU-ABC-02', exam_name: 'Annual Final Exam 2025-26', total_obtained: 438, total_max: 500, percentage: 87.6, grade: 'A', rank: 2, result: 'PROMOTED' },
+];

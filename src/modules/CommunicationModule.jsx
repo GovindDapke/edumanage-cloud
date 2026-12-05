@@ -8,7 +8,7 @@ import { exportToExcel } from '../utils/excel';
 import { confirmAction, showSuccess, showToast } from '../utils/swal';
 
 export default function CommunicationModule({ mode = 'notices' }) {
-  const { currentUser, activeTenantId, notices, setNotices, events, setEvents, hasPermission } = useApp();
+  const { currentUser, activeTenantId, users, students, notices, setNotices, events, setEvents, hasPermission } = useApp();
 
   const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
   const [calendarView, setCalendarView] = useState(false);
@@ -18,7 +18,7 @@ export default function CommunicationModule({ mode = 'notices' }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const [noticeForm, setNoticeForm] = useState({ title: '', target_role: 'ALL', channel: 'WhatsApp', message: '' });
+  const [noticeForm, setNoticeForm] = useState({ title: '', target_role: 'ALL', selected_recipients: [], channel: 'WhatsApp', message: '' });
   const [eventForm, setEventForm] = useState({ title: '', event_type: 'Academic Event', date: '2026-12-20', description: '' });
 
   const modKey = mode === 'notices' ? 'notices' : 'events';
@@ -151,8 +151,38 @@ export default function CommunicationModule({ mode = 'notices' }) {
               </div>
               <div className="erp-form-group">
                 <label className="erp-form-label">Target Audience *</label>
-                <SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Faculty Only' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} />
+                <SearchableSelect options={[{ value: 'ALL', label: 'All Portals' }, { value: 'PARENT', label: 'Parents Only' }, { value: 'STUDENT', label: 'Students Only' }, { value: 'TEACHER', label: 'Faculty Only' }, { value: 'SPECIFIC', label: 'Select Specific Members' }]} value={noticeForm.target_role} onChange={(val) => setNoticeForm({ ...noticeForm, target_role: val })} />
               </div>
+              {noticeForm.target_role === 'SPECIFIC' && (
+                <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="erp-form-label">Select Individual Staff &amp; Students</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, maxHeight: 130, overflowY: 'auto', padding: 10, border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
+                    {[
+                      ...users.filter((u) => u.tenant_id === activeTenantId && u.is_active).map((u) => ({ id: u.id, label: `${u.name} (${u.role})` })),
+                      ...students.filter((s) => s.tenant_id === activeTenantId).map((s) => ({ id: s.id, label: `${s.full_name} (Student)` })),
+                    ].map((rec) => {
+                      const chosen = (noticeForm.selected_recipients || []).includes(rec.id);
+                      return (
+                        <label key={rec.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, padding: '3px 8px', borderRadius: 6, background: chosen ? '#dbeafe' : '#fff', border: '1px solid #cbd5e1', cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={chosen}
+                            onChange={() =>
+                              setNoticeForm((prev) => ({
+                                ...prev,
+                                selected_recipients: chosen
+                                  ? (prev.selected_recipients || []).filter((id) => id !== rec.id)
+                                  : [...(prev.selected_recipients || []), rec.id],
+                              }))
+                            }
+                          />
+                          {rec.label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="erp-form-group">
                 <label className="erp-form-label">Delivery Channel *</label>
                 <SearchableSelect options={[{ value: 'WhatsApp', label: 'WhatsApp' }, { value: 'In-App', label: 'In-App Alert' }, { value: 'All Channels', label: 'All Channels' }]} value={noticeForm.channel} onChange={(val) => setNoticeForm({ ...noticeForm, channel: val })} />

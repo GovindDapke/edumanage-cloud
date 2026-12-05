@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Briefcase,
   Building2,
   Camera,
   CheckCircle2,
   Eye,
   EyeOff,
+  FileText,
   KeyRound,
   Link2,
   Mail,
   MapPin,
   Phone,
+  Printer,
   Save,
   ShieldCheck,
+  Star,
   Trash2,
   User,
 } from 'lucide-react';
@@ -41,10 +45,24 @@ function getPasswordStrength(pwd) {
 }
 
 export default function ProfileModule() {
-  const { currentUser, activeInstitution, getUserPermissions, updateOwnProfile, changeOwnPassword } = useApp();
+  const {
+    currentUser,
+    activeTenantId,
+    activeInstitution,
+    leaves,
+    attendance,
+    staffAttendance,
+    payroll,
+    teacherRatings,
+    examMarks,
+    getUserPermissions,
+    updateOwnProfile,
+    changeOwnPassword,
+  } = useApp();
   const fileInputRef = useRef(null);
 
-  const [subTab, setSubTab] = useState('info'); // 'info' | 'password' | 'permissions'
+  const [subTab, setSubTab] = useState('info'); // 'info' | 'password' | 'permissions' | 'activity' | 'slips'
+  const [selectedSlip, setSelectedSlip] = useState(null);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [infoForm, setInfoForm] = useState({
     name: '',
@@ -259,6 +277,22 @@ export default function ProfileModule() {
             >
               <ShieldCheck size={15} /> My Access
             </button>
+            <button
+              type="button"
+              className={`erp-btn ${subTab === 'activity' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+              onClick={() => setSubTab('activity')}
+            >
+              <FileText size={15} /> Attendance, Leaves &amp; Ratings
+            </button>
+            {!['STUDENT', 'PARENT'].includes(currentUser.role) && (
+              <button
+                type="button"
+                className={`erp-btn ${subTab === 'slips' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+                onClick={() => setSubTab('slips')}
+              >
+                <Briefcase size={15} /> My Salary Slips
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -346,6 +380,26 @@ export default function ProfileModule() {
                 <strong>{currentUser.password ? 'Custom Set' : 'Demo Default'}</strong>
               </div>
             </div>
+
+            {activeInstitution?.social_links && (
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 8 }}>Official School Channels</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {Object.entries(activeInstitution.social_links).map(([key, url]) => (
+                    <a
+                      key={key}
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="erp-status-pill pill-blue"
+                      style={{ textDecoration: 'none', textTransform: 'capitalize' }}
+                    >
+                      {key}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -548,6 +602,155 @@ export default function ProfileModule() {
                 </button>
               </div>
             </form>
+          )}
+
+          {subTab === 'activity' && (
+            <div>
+              <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                My Attendance, Leaves, Performance &amp; Documents
+              </h3>
+              <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#64748b' }}>
+                Live personal overview synced across Attendance, Leave Approvals, and Anonymous Feedback.
+              </p>
+
+              {(() => {
+                const isStu = currentUser.role === 'STUDENT';
+                const targetId = isStu ? currentUser.student_id : currentUser.id;
+                const myLeaves = (leaves || []).filter((l) => l.tenant_id === activeTenantId && l.applicant_id === targetId);
+                const myAtt = isStu
+                  ? (attendance || []).filter((a) => a.tenant_id === activeTenantId && a.student_id === targetId)
+                  : (staffAttendance || []).filter((a) => a.tenant_id === activeTenantId && a.user_id === targetId);
+                const presentCnt = myAtt.filter((a) => (a.status_code || a.status) === 'PRESENT').length;
+                const attPct = myAtt.length > 0 ? Math.round((presentCnt / myAtt.length) * 100) : 100;
+                const myRatings = (teacherRatings || []).filter((r) => r.tenant_id === activeTenantId && r.teacher_id === currentUser.id);
+                const avgRating = myRatings.length > 0 ? (myRatings.reduce((a, r) => a + Number(r.stars || 0), 0) / myRatings.length).toFixed(1) : null;
+                const myMarks = isStu ? (examMarks || []).filter((m) => m.tenant_id === activeTenantId && m.student_id === targetId) : [];
+                const obt = myMarks.reduce((a, m) => a + Number(m.marks_obtained || 0), 0);
+                const mx = myMarks.reduce((a, m) => a + Number(m.max_marks || 0), 0);
+                const perfPct = mx > 0 ? ((obt / mx) * 100).toFixed(1) : null;
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className="modern-kpi-grid">
+                      <div className="modern-kpi-card">
+                        <div className="kpi-title-text">Attendance Rate</div>
+                        <div className="kpi-value-text" style={{ color: '#059669' }}>{attPct}%</div>
+                        <div style={{ fontSize: 11.5, color: '#64748b' }}>{presentCnt} / {myAtt.length || 1} day(s) present</div>
+                      </div>
+                      <div className="modern-kpi-card">
+                        <div className="kpi-title-text">Total Leaves Applied</div>
+                        <div className="kpi-value-text">{myLeaves.length}</div>
+                        <div style={{ fontSize: 11.5, color: '#64748b' }}>{myLeaves.filter((l) => l.status_code === 'APPROVED').length} approved</div>
+                      </div>
+                      <div className="modern-kpi-card">
+                        <div className="kpi-title-text">{isStu ? 'Exam Aggregate' : 'Anonymous Rating'}</div>
+                        <div className="kpi-value-text" style={{ color: '#0284c7' }}>
+                          {isStu ? (perfPct ? `${perfPct}%` : 'N/A') : (avgRating ? `${avgRating} ★` : 'N/A')}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                          {isStu ? `${myMarks.length} evaluated paper(s)` : `${myRatings.length} student/parent feedback (identity protected)`}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>Leave History</div>
+                    <div className="erp-table-wrap">
+                      <table className="erp-table">
+                        <thead><tr><th>Dates</th><th>Reason</th><th>Status</th><th>Decision Remark</th></tr></thead>
+                        <tbody>
+                          {myLeaves.length === 0 ? (
+                            <tr><td colSpan={4} className="erp-empty-cell">No personal leave requests recorded.</td></tr>
+                          ) : (
+                            myLeaves.map((lv) => (
+                              <tr key={lv.id}>
+                                <td>{lv.from_date} → {lv.to_date}</td>
+                                <td>{lv.reason}</td>
+                                <td><span className="erp-status-pill pill-blue">{lv.status_code}</span></td>
+                                <td>{lv.decision_remark || '-'}</td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {subTab === 'slips' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                    My Salary Slips History
+                  </h3>
+                  <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                    Automatically published here upon Principal/Admin monthly payroll approval.
+                  </div>
+                </div>
+                {selectedSlip && (
+                  <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => window.print()}>
+                    <Printer size={14} /> Print Selected Slip
+                  </button>
+                )}
+              </div>
+
+              {selectedSlip ? (
+                <div className="receipt-sheet" style={{ marginBottom: 14 }}>
+                  <div className="receipt-header">
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{activeInstitution?.name}</h2>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>Employee Payslip • Month {selectedSlip.month}</div>
+                    </div>
+                    <button type="button" className="erp-btn-secondary erp-btn-sm no-print" onClick={() => setSelectedSlip(null)}>Close Preview</button>
+                  </div>
+                  <div className="receipt-meta-grid">
+                    <div><strong>Employee:</strong> {currentUser.name}</div>
+                    <div><strong>Pay Month:</strong> {selectedSlip.month}</div>
+                    <div><strong>Working Days:</strong> {selectedSlip.working_days || 26} ({selectedSlip.present_days || 25} Present)</div>
+                    <div><strong>Basic + HRA:</strong> ₹{((selectedSlip.basic_salary || 0) + (selectedSlip.hra || 0)).toLocaleString('en-IN')}</div>
+                    <div><strong>Allowances:</strong> ₹{(selectedSlip.allowances || 0).toLocaleString('en-IN')}</div>
+                    <div><strong>Deductions:</strong> ₹{(selectedSlip.deductions || 0).toLocaleString('en-IN')}</div>
+                    <div><strong>Net Payable:</strong> <strong style={{ color: '#059669' }}>₹{(selectedSlip.net_salary || 0).toLocaleString('en-IN')}</strong></div>
+                    <div><strong>Payment Status:</strong> {selectedSlip.status}</div>
+                  </div>
+                </div>
+              ) : null}
+
+              {(() => {
+                const mySlips = (payroll || []).filter((p) => p.tenant_id === activeTenantId && p.user_id === currentUser.id);
+                return (
+                  <div className="erp-table-wrap">
+                    <table className="erp-table">
+                      <thead><tr><th>Month</th><th>Working Days</th><th>Basic</th><th>Deductions</th><th>Net Pay</th><th>Status</th><th style={{ textAlign: 'right' }}>Slip</th></tr></thead>
+                      <tbody>
+                        {mySlips.length === 0 ? (
+                          <tr><td colSpan={7} className="erp-empty-cell">No monthly salary slips generated yet for this account.</td></tr>
+                        ) : (
+                          mySlips.map((slp) => (
+                            <tr key={slp.id}>
+                              <td><strong>{slp.month}</strong></td>
+                              <td>{slp.present_days || 25} / {slp.working_days || 26}</td>
+                              <td>₹{Number(slp.basic_salary || 0).toLocaleString('en-IN')}</td>
+                              <td>₹{Number(slp.deductions || 0).toLocaleString('en-IN')}</td>
+                              <td><strong style={{ color: '#059669' }}>₹{Number(slp.net_salary || 0).toLocaleString('en-IN')}</strong></td>
+                              <td><span className="erp-status-pill pill-green">{slp.status}</span></td>
+                              <td style={{ textAlign: 'right' }}>
+                                <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setSelectedSlip(slp)}>
+                                  <Printer size={13} /> View PDF Slip
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
           )}
 
           {subTab === 'permissions' && (

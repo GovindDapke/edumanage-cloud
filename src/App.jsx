@@ -1,31 +1,32 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import AppLayout from './components/AppLayout';
 import Login from './components/Login';
-import AcademicMastersModule from './modules/AcademicMastersModule';
-import AttendanceModule from './modules/AttendanceModule';
-import AuditRecycleModule from './modules/AuditRecycleModule';
-import CampusConnectModule from './modules/CampusConnectModule';
-import CommunicationModule from './modules/CommunicationModule';
-import DashboardModule from './modules/DashboardModule';
-import ExamsModule from './modules/ExamsModule';
-import FeesModule from './modules/FeesModule';
-import FrontDeskModule from './modules/FrontDeskModule';
-import HomeworkModule from './modules/HomeworkModule';
-import LabModule from './modules/LabModule';
-import LeavesModule from './modules/LeavesModule';
-import LibraryModule from './modules/LibraryModule';
-import MasterStatusesModule from './modules/MasterStatusesModule';
-import ProfileModule from './modules/ProfileModule';
-import ReportsModule from './modules/ReportsModule';
-import RolesModule from './modules/RolesModule';
-import SportsModule from './modules/SportsModule';
-import StaffPayrollModule from './modules/StaffPayrollModule';
-import StudentsModule from './modules/StudentsModule';
-import SuperAdminModule from './modules/SuperAdminModule';
-import TimetableModule from './modules/TimetableModule';
-import TransportModule from './modules/TransportModule';
-import UsersModule from './modules/UsersModule';
+
+const AcademicMastersModule = lazy(() => import('./modules/AcademicMastersModule'));
+const AttendanceModule = lazy(() => import('./modules/AttendanceModule'));
+const AuditRecycleModule = lazy(() => import('./modules/AuditRecycleModule'));
+const CampusConnectModule = lazy(() => import('./modules/CampusConnectModule'));
+const CommunicationModule = lazy(() => import('./modules/CommunicationModule'));
+const DashboardModule = lazy(() => import('./modules/DashboardModule'));
+const ExamsModule = lazy(() => import('./modules/ExamsModule'));
+const FeesModule = lazy(() => import('./modules/FeesModule'));
+const FrontDeskModule = lazy(() => import('./modules/FrontDeskModule'));
+const HomeworkModule = lazy(() => import('./modules/HomeworkModule'));
+const LabModule = lazy(() => import('./modules/LabModule'));
+const LeavesModule = lazy(() => import('./modules/LeavesModule'));
+const LibraryModule = lazy(() => import('./modules/LibraryModule'));
+const MasterStatusesModule = lazy(() => import('./modules/MasterStatusesModule'));
+const ProfileModule = lazy(() => import('./modules/ProfileModule'));
+const ReportsModule = lazy(() => import('./modules/ReportsModule'));
+const RolesModule = lazy(() => import('./modules/RolesModule'));
+const SportsModule = lazy(() => import('./modules/SportsModule'));
+const StaffPayrollModule = lazy(() => import('./modules/StaffPayrollModule'));
+const StudentsModule = lazy(() => import('./modules/StudentsModule'));
+const SuperAdminModule = lazy(() => import('./modules/SuperAdminModule'));
+const TimetableModule = lazy(() => import('./modules/TimetableModule'));
+const TransportModule = lazy(() => import('./modules/TransportModule'));
+const UsersModule = lazy(() => import('./modules/UsersModule'));
 
 const TAB_TO_PATH = {
   super_dashboard: '/super-dashboard',
@@ -242,7 +243,9 @@ function PortalRouter() {
 
   return (
     <AppLayout activeTab={activeTab} setActiveTab={navigateTab}>
-      {renderScreen()}
+      <Suspense fallback={<div className="erp-card" style={{ textAlign: 'center', padding: 36, color: '#64748b' }}>Loading module...</div>}>
+        {renderScreen()}
+      </Suspense>
     </AppLayout>
   );
 }

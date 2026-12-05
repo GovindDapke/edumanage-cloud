@@ -91,6 +91,15 @@ export const INITIAL_INSTITUTIONS = [
     website: 'https://abcpublicschool.edu',
     speed_limit_kmh: 80,
     delete_pin: '1234',
+    grading_mode: 'BOTH',
+    max_image_mb: 1,
+    max_video_mb: 2,
+    service_charge_pct: 2,
+    live_location_enabled: true,
+    custom_student_fields: [
+      { key: 'blood_group', label: 'Blood Group' },
+      { key: 'house_name', label: 'School House' },
+    ],
     social_links: {
       facebook: 'https://facebook.com/abcpublicschool',
       instagram: 'https://instagram.com/abcpublicschool',
@@ -143,6 +152,15 @@ export const INITIAL_INSTITUTIONS = [
     website: 'https://xyzcollege.edu',
     speed_limit_kmh: 80,
     delete_pin: '1234',
+    grading_mode: 'BOTH',
+    max_image_mb: 1,
+    max_video_mb: 2,
+    service_charge_pct: 2,
+    live_location_enabled: true,
+    custom_student_fields: [
+      { key: 'blood_group', label: 'Blood Group' },
+      { key: 'house_name', label: 'School House' },
+    ],
     social_links: {
       facebook: 'https://facebook.com/xyzcollege',
       instagram: 'https://instagram.com/xyzcollege',

@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Download,
   Package,
+  PhoneCall,
   Plus,
   Save,
   UserCheck,
@@ -38,13 +39,16 @@ export default function FrontDeskModule({ selectedChildId }) {
     setCourierLogs,
     appointments,
     setAppointments,
+    callLogs,
+    setCallLogs,
+    timetable,
     setExpenses,
     hasPermission,
     logActivity,
   } = useApp();
 
-  const [subTab, setSubTab] = useState('inquiries'); // 'inquiries' | 'visitors' | 'pickups' | 'courier' | 'appointments'
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'INQ_FORM' | 'VIS_FORM' | 'PKP_FORM' | 'CUR_FORM' | 'APT_FORM'
+  const [subTab, setSubTab] = useState('inquiries'); // 'inquiries' | 'visitors' | 'pickups' | 'courier' | 'appointments' | 'calls'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'INQ_FORM' | 'VIS_FORM' | 'PKP_FORM' | 'CUR_FORM' | 'APT_FORM' | 'CALL_FORM'
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -54,6 +58,7 @@ export default function FrontDeskModule({ selectedChildId }) {
   const [pkpForm, setPkpForm] = useState({});
   const [curForm, setCurForm] = useState({});
   const [aptForm, setAptForm] = useState({});
+  const [callForm, setCallForm] = useState({});
 
   const canManage = hasPermission('front_desk', 'create') || hasPermission('front_desk', 'edit');
   const isParentOrStudent = ['STUDENT', 'PARENT'].includes(currentUser?.role);
@@ -80,6 +85,7 @@ export default function FrontDeskModule({ selectedChildId }) {
           return true;
         });
     } else if (subTab === 'courier') base = courierLogs.filter((x) => x.tenant_id === activeTenantId);
+    else if (subTab === 'calls') base = (callLogs || []).filter((x) => x.tenant_id === activeTenantId);
     else {
       base = appointments
         .filter((x) => x.tenant_id === activeTenantId)
@@ -135,6 +141,22 @@ export default function FrontDeskModule({ selectedChildId }) {
     showToast(`Pickup request ${nextStatus.toLowerCase()}`, nextStatus === 'APPROVED' ? 'success' : 'warning');
   };
 
+  const resolveCurrentTeacherForStudent = (studentId) => {
+    const stu = getStudent(studentId);
+    const slot = (timetable || []).find(
+      (t) => t.tenant_id === activeTenantId && (!stu?.program_id || t.program_id === stu.program_id)
+    );
+    return slot?.teacher_name || 'Prof. Rajesh Kulkarni';
+  };
+
+  const replyInquiry = (inq) => {
+    const reply = typeof window !== 'undefined' ? window.prompt(`Follow-up reply for ${inq.student_name}:`, inq.reply || 'Campus visit scheduled for tomorrow at 11 AM.') : 'Followed up';
+    if (!reply) return;
+    setAdmissionInquiries((prev) => prev.map((x) => (x.id === inq.id ? { ...x, reply, status: x.status === 'NEW' ? 'FOLLOWED_UP' : x.status } : x)));
+    logActivity('Front Desk', 'Inquiry Reply Sent', `${inq.student_name}: ${reply}`);
+    showToast('Inquiry follow-up saved & parent notified');
+  };
+
   const handleCreateOpen = () => {
     const today = new Date().toISOString().slice(0, 10);
     if (subTab === 'inquiries') {
@@ -154,11 +176,15 @@ export default function FrontDeskModule({ selectedChildId }) {
       setVisForm({ visitor_name: '', phone: '', purpose: '', meeting_with: 'Principal', in_time: '11:00 AM', date: today, status: 'INSIDE' });
       setViewMode('VIS_FORM');
     } else if (subTab === 'pickups') {
-      setPkpForm({ student_id: tenantStudents[0]?.id || '', parent_name: '', active_teacher: 'Prof. Rajesh Kulkarni', reason: '', request_time: '01:15 PM', status: 'PENDING' });
+      const defStuId = tenantStudents[0]?.id || '';
+      setPkpForm({ student_id: defStuId, parent_name: '', active_teacher: resolveCurrentTeacherForStudent(defStuId), reason: '', request_time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), status: 'PENDING' });
       setViewMode('PKP_FORM');
     } else if (subTab === 'courier') {
       setCurForm({ direction: 'OUTGOING', courier_company: 'BlueDart Express', tracking_no: '', sender_or_receiver: '', items: '', date: today, amount: 0, delivery_status: 'DISPATCHED', shared_with_accounts: true });
       setViewMode('CUR_FORM');
+    } else if (subTab === 'calls') {
+      setCallForm({ caller_name: '', phone: '', direction: 'INCOMING', department: 'Admission Desk', summary: '', transferred_to: 'Principal', date: new Date().toLocaleString('en-IN'), status: 'FOLLOW_UP' });
+      setViewMode('CALL_FORM');
     } else {
       setAptForm({
         student_id: currentUser?.role === 'STUDENT' ? currentUser.student_id : currentUser?.role === 'PARENT' ? (selectedChildId || currentUser.child_ids?.[0]) : tenantStudents[0]?.id || '',
@@ -306,8 +332,8 @@ export default function FrontDeskModule({ selectedChildId }) {
             setViewMode('LIST');
           }}
         >
-          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={pkpForm.student_id || ''} onChange={(val) => setPkpForm({ ...pkpForm, student_id: val })} /></div>
-          <div className="erp-form-group"><label className="erp-form-label">Active Class Teacher *</label><input className="erp-form-input" required value={pkpForm.active_teacher || ''} onChange={(e) => setPkpForm({ ...pkpForm, active_teacher: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Student *</label><SearchableSelect options={tenantStudents.map((s) => ({ value: s.id, label: s.full_name, sublabel: s.roll_no }))} value={pkpForm.student_id || ''} onChange={(val) => setPkpForm({ ...pkpForm, student_id: val, active_teacher: resolveCurrentTeacherForStudent(val) })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Active Period Teacher (Auto-Detected from Timetable) *</label><input className="erp-form-input" required value={pkpForm.active_teacher || ''} onChange={(e) => setPkpForm({ ...pkpForm, active_teacher: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Parent Arrived</label><input className="erp-form-input" value={pkpForm.parent_name || ''} onChange={(e) => setPkpForm({ ...pkpForm, parent_name: e.target.value })} placeholder="Auto-fills student parent if blank" /></div>
           <div className="erp-form-group"><label className="erp-form-label">Reason *</label><input className="erp-form-input" required value={pkpForm.reason || ''} onChange={(e) => setPkpForm({ ...pkpForm, reason: e.target.value })} /></div>
         </form>
@@ -386,6 +412,39 @@ export default function FrontDeskModule({ selectedChildId }) {
     );
   }
 
+  if (viewMode === 'CALL_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}><ArrowLeft size={14} /> Back</button>
+            <h2 className="erp-card-title">Log Reception Call &amp; Department Transfer</h2>
+          </div>
+          <button type="submit" form="call-form" className="erp-btn-primary"><Save size={15} /> Save Call Log</button>
+        </div>
+        <form
+          id="call-form"
+          className="erp-form-grid"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setCallLogs((prev) => [{ ...callForm, id: `CALL-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+            logActivity('Front Desk', 'Call Logged', `${callForm.caller_name} -> ${callForm.transferred_to}`);
+            showSuccess('Call Log Recorded');
+            setSubTab('calls');
+            setViewMode('LIST');
+          }}
+        >
+          <div className="erp-form-group"><label className="erp-form-label">Direction</label><SearchableSelect options={[{ value: 'INCOMING', label: 'Incoming Call' }, { value: 'OUTGOING', label: 'Outgoing Call' }]} value={callForm.direction || 'INCOMING'} onChange={(val) => setCallForm({ ...callForm, direction: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Caller Name *</label><input className="erp-form-input" required value={callForm.caller_name || ''} onChange={(e) => setCallForm({ ...callForm, caller_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Phone Number *</label><input className="erp-form-input" required value={callForm.phone || ''} onChange={(e) => setCallForm({ ...callForm, phone: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Department</label><input className="erp-form-input" value={callForm.department || ''} onChange={(e) => setCallForm({ ...callForm, department: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Transferred To</label><input className="erp-form-input" value={callForm.transferred_to || ''} onChange={(e) => setCallForm({ ...callForm, transferred_to: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Query Summary *</label><textarea rows={3} className="erp-form-textarea" required value={callForm.summary || ''} onChange={(e) => setCallForm({ ...callForm, summary: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="erp-card">
       <div className="erp-card-header">
@@ -417,6 +476,11 @@ export default function FrontDeskModule({ selectedChildId }) {
             Courier Log ({courierLogs.filter((x) => x.tenant_id === activeTenantId).length})
           </button>
         )}
+        {!isParentOrStudent && (
+          <button type="button" className={`erp-tab-btn ${subTab === 'calls' ? 'active' : ''}`} onClick={() => { setSubTab('calls'); setPage(1); }}>
+            <PhoneCall size={13} style={{ marginRight: 4, verticalAlign: 'middle' }} /> Call Logs ({(callLogs || []).filter((x) => x.tenant_id === activeTenantId).length})
+          </button>
+        )}
         <button type="button" className={`erp-tab-btn ${subTab === 'appointments' ? 'active' : ''}`} onClick={() => { setSubTab('appointments'); setPage(1); }}>
           PTM Appointments ({appointments.filter((x) => x.tenant_id === activeTenantId).length})
         </button>
@@ -436,6 +500,8 @@ export default function FrontDeskModule({ selectedChildId }) {
               ? 'New Pickup Request'
               : subTab === 'courier'
               ? 'Add Courier'
+              : subTab === 'calls'
+              ? 'Log Call'
               : 'Book PTM'
             : subTab === 'appointments'
             ? 'Book PTM'
@@ -448,13 +514,15 @@ export default function FrontDeskModule({ selectedChildId }) {
         <table className="erp-table">
           <thead>
             {subTab === 'inquiries' ? (
-              <tr><th>Student</th><th>Parent &amp; Phone</th><th>{programLabel}</th><th>Source</th><th>Follow Up</th><th>Status</th>{canManage && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
+              <tr><th>Student</th><th>Parent &amp; Phone</th><th>{programLabel}</th><th>Source</th><th>Follow Up &amp; Reply</th><th>Status</th>{canManage && <th style={{ textAlign: 'right' }}>Actions</th>}</tr>
             ) : subTab === 'visitors' ? (
               <tr><th>Pass No</th><th>Visitor</th><th>Meeting With</th><th>Purpose</th><th>Time</th><th>Status</th>{canManage && <th style={{ textAlign: 'right' }}>Action</th>}</tr>
             ) : subTab === 'pickups' ? (
               <tr><th>Student</th><th>Parent &amp; Reason</th><th>Active Teacher</th><th>Teacher Remark</th><th>Status</th>{canManage && <th style={{ textAlign: 'right' }}>Approve</th>}</tr>
             ) : subTab === 'courier' ? (
               <tr><th>Direction</th><th>Company &amp; Tracking</th><th>Party</th><th>Items</th><th>Amount</th><th>Status</th></tr>
+            ) : subTab === 'calls' ? (
+              <tr><th>Direction</th><th>Caller</th><th>Department &amp; Transfer</th><th>Summary</th><th>Time</th><th>Status</th></tr>
             ) : (
               <tr><th>Student &amp; Parent</th><th>Meeting With</th><th>Date &amp; Time</th><th>Topic</th><th>Status</th></tr>
             )}
@@ -469,11 +537,17 @@ export default function FrontDeskModule({ selectedChildId }) {
                   <td><div>{inq.parent_name}</div><div style={{ fontSize: 12, color: '#059669' }}>{inq.phone}</div></td>
                   <td>{getProgramName(inq.program_id)}</td>
                   <td><span className="erp-status-pill pill-blue">{inq.source}</span></td>
-                  <td>{inq.follow_up_date}</td>
-                  <td><span className={`erp-status-pill ${inq.status === 'ADMITTED' ? 'pill-green' : 'pill-amber'}`}>{inq.status}</span></td>
+                  <td>
+                    <div>{inq.follow_up_date}</div>
+                    {inq.reply && <div style={{ fontSize: 11, color: '#0284c7' }}>Reply: {inq.reply}</div>}
+                  </td>
+                  <td><span className={`erp-status-pill ${inq.status === 'ADMITTED' ? 'pill-green' : inq.status === 'FOLLOWED_UP' ? 'pill-blue' : 'pill-amber'}`}>{inq.status}</span></td>
                   {canManage && (
                     <td>
                       <div className="erp-actions-group">
+                        <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => replyInquiry(inq)}>
+                          Reply
+                        </button>
                         {inq.status !== 'ADMITTED' && (
                           <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => convertInquiryToStudent(inq)}>
                             <UserPlus size={13} /> Convert Admission
@@ -482,6 +556,17 @@ export default function FrontDeskModule({ selectedChildId }) {
                       </div>
                     </td>
                   )}
+                </tr>
+              ))
+            ) : subTab === 'calls' ? (
+              paginatedRows.map((cl) => (
+                <tr key={cl.id}>
+                  <td><span className="erp-status-pill pill-blue">{cl.direction}</span></td>
+                  <td><strong>{cl.caller_name}</strong><div style={{ fontSize: 11.5, color: '#059669' }}>{cl.phone}</div></td>
+                  <td>{cl.department} <div style={{ fontSize: 11, color: '#64748b' }}>To: {cl.transferred_to}</div></td>
+                  <td>{cl.summary}</td>
+                  <td>{cl.date}</td>
+                  <td><span className={`erp-status-pill ${cl.status === 'CLOSED' ? 'pill-green' : 'pill-amber'}`}>{cl.status}</span></td>
                 </tr>
               ))
             ) : subTab === 'visitors' ? (

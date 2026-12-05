@@ -51,6 +51,7 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
   const [bulkGenForm, setBulkGenForm] = useState({ program_id: '', count: 4, capacity: 40, prefix: 'Section' });
 
   const [splitProgramId, setSplitProgramId] = useState('');
+  const [newCustomFieldLabel, setNewCustomFieldLabel] = useState('');
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -231,11 +232,43 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
               division_label: formEl.get('division_label'),
               city: formEl.get('city'),
               phone: formEl.get('phone'),
+              grading_mode: formEl.get('grading_mode') || 'BOTH',
+              max_image_mb: Number(formEl.get('max_image_mb') || 1),
+              max_video_mb: Number(formEl.get('max_video_mb') || 2),
+              service_charge_pct: Number(formEl.get('service_charge_pct') ?? 2),
+              speed_limit_kmh: Number(formEl.get('speed_limit_kmh') || 80),
+              delete_pin: String(formEl.get('delete_pin') || '1234').trim() || '1234',
             }
           : inst
       )
     );
     showSuccess('Institution Setup Saved');
+  };
+
+  const addCustomStudentField = () => {
+    const label = newCustomFieldLabel.trim();
+    if (!label) return;
+    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    setInstitutions((prev) =>
+      prev.map((inst) => {
+        if (inst.id !== activeTenantId) return inst;
+        const curr = inst.custom_student_fields || [];
+        if (curr.some((f) => f.key === key)) return inst;
+        return { ...inst, custom_student_fields: [...curr, { key, label }] };
+      })
+    );
+    setNewCustomFieldLabel('');
+    showToast(`Added custom student field "${label}"`, 'success');
+  };
+
+  const removeCustomStudentField = (key) => {
+    setInstitutions((prev) =>
+      prev.map((inst) =>
+        inst.id === activeTenantId
+          ? { ...inst, custom_student_fields: (inst.custom_student_fields || []).filter((f) => f.key !== key) }
+          : inst
+      )
+    );
   };
 
   const getProgramName = (id) => tenantPrograms.find((p) => p.id === id)?.name || '-';
@@ -446,6 +479,43 @@ export default function AcademicMastersModule({ initialSubTab = 'programs' }) {
           <div className="erp-form-group"><label className="erp-form-label">Sub-Grouping Label</label><input name="division_label" className="erp-form-input" defaultValue={activeInstitution?.division_label || 'Section'} /></div>
           <div className="erp-form-group"><label className="erp-form-label">City</label><input name="city" className="erp-form-input" defaultValue={activeInstitution?.city || ''} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Official Phone</label><input name="phone" className="erp-form-input" defaultValue={activeInstitution?.phone || ''} /></div>
+          <div className="erp-form-group">
+            <label className="erp-form-label">Report Card Grading Format</label>
+            <select name="grading_mode" className="erp-form-select" defaultValue={activeInstitution?.grading_mode || 'BOTH'}>
+              <option value="BOTH">Both Percentage &amp; Grades (Default)</option>
+              <option value="PERCENTAGE">Percentage Only (%)</option>
+              <option value="GRADE">Grades Only (A+ to F)</option>
+            </select>
+          </div>
+          <div className="erp-form-group"><label className="erp-form-label">Max Image Upload (MB)</label><input name="max_image_mb" type="number" min={1} max={10} className="erp-form-input" defaultValue={activeInstitution?.max_image_mb ?? 1} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Max Video / Audio Upload (MB)</label><input name="max_video_mb" type="number" min={1} max={25} className="erp-form-input" defaultValue={activeInstitution?.max_video_mb ?? 2} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">App Online Fee Service Charge (%)</label><input name="service_charge_pct" type="number" step="0.5" min={0} max={10} className="erp-form-input" defaultValue={activeInstitution?.service_charge_pct ?? 2} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Bus Speed Limit Alert (km/h)</label><input name="speed_limit_kmh" type="number" min={30} max={120} className="erp-form-input" defaultValue={activeInstitution?.speed_limit_kmh ?? 80} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Delete Verification PIN</label><input name="delete_pin" maxLength={8} className="erp-form-input" defaultValue={activeInstitution?.delete_pin || '1234'} /></div>
+
+          <div style={{ gridColumn: '1 / -1', marginTop: 8, padding: 14, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>Dynamic Custom Student Admission Fields</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              {(activeInstitution?.custom_student_fields || []).map((cf) => (
+                <span key={cf.key} className="erp-status-pill pill-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {cf.label}
+                  <button type="button" onClick={() => removeCustomStudentField(cf.key)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#dc2626', fontWeight: 800 }}>×</button>
+                </span>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input
+                className="erp-form-input"
+                placeholder="Add new field (e.g. Ration Card No, Mother Tongue)..."
+                value={newCustomFieldLabel}
+                onChange={(e) => setNewCustomFieldLabel(e.target.value)}
+              />
+              <button type="button" className="erp-btn-secondary" onClick={addCustomStudentField}>
+                <Plus size={14} /> Add Field
+              </button>
+            </div>
+          </div>
+
           <div style={{ gridColumn: '1 / -1', marginTop: 6 }}>
             <button type="submit" className="erp-btn-primary"><Building size={15} /> Save Setup</button>
           </div>

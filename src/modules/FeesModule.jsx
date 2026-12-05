@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Bell, CreditCard, Download, Eye, IndianRupee, Layers, Printer, Receipt, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bell, CreditCard, Download, Eye, IndianRupee, Layers, Mail, Printer, Receipt, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
@@ -93,6 +93,24 @@ export default function FeesModule({ selectedChildId }) {
     remarks: '',
   });
   const [activeReceipt, setActiveReceipt] = useState(null);
+  const [duplicateBadge, setDuplicateBadge] = useState(false);
+
+  const handleRefundInvoice = async (inv) => {
+    const paid = Number(inv.paid_amount || 0);
+    if (paid <= 0) return;
+    const ok = await confirmAction({
+      title: `Process refund for ${inv.invoice_no}?`,
+      text: `Refund ₹${paid.toLocaleString('en-IN')} back to parent/student account and mark invoice refunded?`,
+      confirmButtonText: 'Yes, Process Refund',
+      confirmButtonColor: '#f59e0b',
+    });
+    if (!ok) return;
+    setFees((prev) =>
+      prev.map((f) => (f.id === inv.id ? { ...f, paid_amount: 0, refunded_amount: paid, status_code: 'REFUNDED' } : f))
+    );
+    logActivity('Fees & Accounts', 'Fee Refund Processed', `${inv.invoice_no} refunded ₹${paid.toLocaleString('en-IN')}`);
+    showSuccess('Refund Processed', `₹${paid.toLocaleString('en-IN')} marked refunded for ${inv.invoice_no}.`);
+  };
 
   const canManage = hasPermission('fees', 'create');
   const canDelete = hasPermission('fees', 'delete');
@@ -701,6 +719,22 @@ export default function FeesModule({ selectedChildId }) {
               onChange={(e) => setPayForm({ ...payForm, remarks: e.target.value })}
             />
           </div>
+          {['UPI', 'Card', 'NetBanking'].includes(payForm.payment_mode) && (
+            <div style={{ gridColumn: '1 / -1', padding: '12px 14px', borderRadius: 10, background: '#f0f9ff', border: '1px solid #bae6fd', fontSize: 13 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>Tuition / Fee Principal:</span>
+                <strong>₹{Number(payForm.pay_amount || 0).toLocaleString('en-IN')}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, color: '#0369a1' }}>
+                <span>Application Service Charge ({activeInstitution?.service_charge_pct ?? 2}%):</span>
+                <strong>₹{Math.round((Number(payForm.pay_amount || 0) * Number(activeInstitution?.service_charge_pct ?? 2)) / 100).toLocaleString('en-IN')}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, paddingTop: 6, borderTop: '1px dashed #7dd3fc', fontWeight: 800 }}>
+                <span>Total Online Payable:</span>
+                <span>₹{(Number(payForm.pay_amount || 0) + Math.round((Number(payForm.pay_amount || 0) * Number(activeInstitution?.service_charge_pct ?? 2)) / 100)).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          )}
         </form>
       </div>
     );
@@ -716,13 +750,21 @@ export default function FeesModule({ selectedChildId }) {
 
     return (
       <div>
-        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
             <ArrowLeft size={14} /> Back to Fees &amp; Receipts
           </button>
-          <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
-            <Printer size={15} /> Print / Save PDF Receipt
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className={duplicateBadge ? 'erp-btn-primary erp-btn-sm' : 'erp-btn-secondary erp-btn-sm'} onClick={() => setDuplicateBadge((b) => !b)}>
+              {duplicateBadge ? 'Duplicate Stamp ON' : 'Duplicate Copy'}
+            </button>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => showSuccess('Receipt Emailed', `Sent ${activeReceipt.receipt_no} PDF copy to parent email.`)}>
+              <Mail size={14} /> Email Receipt
+            </button>
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print / Save PDF Receipt
+            </button>
+          </div>
         </div>
 
         <div className="receipt-sheet">
@@ -735,7 +777,7 @@ export default function FeesModule({ selectedChildId }) {
                 {activeInstitution?.city}, {activeInstitution?.state} • {activeInstitution?.phone} • {activeInstitution?.email}
               </div>
               <div style={{ fontSize: 11.5, color: '#0284c7', fontWeight: 700, marginTop: 4 }}>
-                OFFICIAL FEE PAYMENT RECEIPT
+                OFFICIAL FEE PAYMENT RECEIPT {duplicateBadge ? '• DUPLICATE COPY' : ''}
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -1086,7 +1128,12 @@ export default function FeesModule({ selectedChildId }) {
                         )}
                         {balance > 0 && (
                           <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => openPayScreen(inv)}>
-                            <IndianRupee size={13} /> {canManage ? 'Collect' : 'Pay'}
+                            <IndianRupee size={13} /> {canManage ? 'Collect' : 'Pay Online'}
+                          </button>
+                        )}
+                        {canManage && Number(inv.paid_amount) > 0 && (
+                          <button type="button" className="erp-btn-secondary erp-btn-sm" title="Process Refund" onClick={() => handleRefundInvoice(inv)}>
+                            <RotateCcw size={12} /> Refund
                           </button>
                         )}
                         {canDelete && (

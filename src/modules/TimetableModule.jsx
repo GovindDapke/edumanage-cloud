@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Download, Edit3, LayoutGrid, List, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Bell, Calendar, Download, Edit3, LayoutGrid, List, MapPin, RefreshCw, Save, Trash2, Users } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
@@ -16,18 +16,23 @@ export default function TimetableModule() {
     programs,
     divisions,
     subjects,
+    users,
     timetable,
     setTimetable,
+    substitutions,
+    setSubstitutions,
     hasPermission,
+    logActivity,
   } = useApp();
 
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM'
-  const [layoutMode, setLayoutMode] = useState('GRID'); // 'GRID' | 'TABLE'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'SUBS_FORM'
+  const [layoutMode, setLayoutMode] = useState('GRID'); // 'GRID' | 'TABLE' | 'SUBS' | 'TEACHERS'
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
+  const [subsForm, setSubsForm] = useState({ date: new Date().toISOString().slice(0, 10), time_slot: '09:30 - 10:20', program_id: '', division_id: '', absent_teacher: '', substitute_teacher: '', subject_name: '', reason: 'Leave Coverage' });
 
   const [form, setForm] = useState({
     program_id: '',
@@ -153,6 +158,66 @@ export default function TimetableModule() {
     showSuccess('Timetable Exported');
   };
 
+  const tenantTeachers = (users || []).filter((u) => u.tenant_id === activeTenantId && u.role === 'TEACHER' && u.is_active);
+  const tenantSubs = (substitutions || []).filter((s) => s.tenant_id === activeTenantId);
+
+  const openAddSub = () => {
+    setSubsForm({
+      date: new Date().toISOString().slice(0, 10),
+      time_slot: '09:30 - 10:20',
+      program_id: tenantPrograms[0]?.id || '',
+      division_id: tenantDivisions[0]?.id || '',
+      absent_teacher: tenantTeachers[1]?.name || 'Sneha Joshi',
+      substitute_teacher: tenantTeachers[0]?.name || 'Prof. Rajesh Kulkarni',
+      subject_name: tenantSubjects[0]?.name || 'Mathematics',
+      reason: 'Teacher Leave Coverage',
+    });
+    setViewMode('SUBS_FORM');
+  };
+
+  const handleSaveSub = (e) => {
+    e.preventDefault();
+    setSubstitutions((prev) => [{ ...subsForm, id: `SUBS-${Date.now()}`, tenant_id: activeTenantId }, ...prev]);
+    logActivity('Timetable', 'Substitution Assigned', `${subsForm.substitute_teacher} replacing ${subsForm.absent_teacher} (${subsForm.date})`);
+    showSuccess('Substitution Teacher Scheduled');
+    setLayoutMode('SUBS');
+    setViewMode('LIST');
+  };
+
+  const triggerPeriodBell = () => {
+    logActivity('Timetable', 'Period-End Bell Triggered', 'Lecture end bell notification dispatched to staff & classes');
+    showSuccess('Period-End Bell Rung!', 'Push alert sent: Current teaching lecture period has ended. Please transition to the next period.');
+  };
+
+  if (viewMode === 'SUBS_FORM') {
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Timetable
+            </button>
+            <h2 className="erp-card-title">Assign Substitute Teacher</h2>
+          </div>
+          <button type="submit" form="subs-form" className="erp-btn-primary">
+            <Save size={15} /> Save Substitution
+          </button>
+        </div>
+
+        <form id="subs-form" onSubmit={handleSaveSub} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">Date *</label><input type="date" className="erp-form-input" required value={subsForm.date} onChange={(e) => setSubsForm({ ...subsForm, date: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Period Time Slot *</label><input className="erp-form-input" required value={subsForm.time_slot} onChange={(e) => setSubsForm({ ...subsForm, time_slot: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">{programLabel}</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={subsForm.program_id} onChange={(val) => setSubsForm({ ...subsForm, program_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">{divisionLabel}</label><SearchableSelect options={tenantDivisions.filter((d) => !subsForm.program_id || d.program_id === subsForm.program_id).map((d) => ({ value: d.id, label: d.name }))} value={subsForm.division_id} onChange={(val) => setSubsForm({ ...subsForm, division_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Absent Teacher *</label><input className="erp-form-input" required value={subsForm.absent_teacher} onChange={(e) => setSubsForm({ ...subsForm, absent_teacher: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Substitute Teacher *</label><input className="erp-form-input" required value={subsForm.substitute_teacher} onChange={(e) => setSubsForm({ ...subsForm, substitute_teacher: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Subject</label><input className="erp-form-input" value={subsForm.subject_name} onChange={(e) => setSubsForm({ ...subsForm, subject_name: e.target.value })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">Reason</label><input className="erp-form-input" value={subsForm.reason} onChange={(e) => setSubsForm({ ...subsForm, reason: e.target.value })} /></div>
+        </form>
+      </div>
+    );
+  }
+
   if (viewMode === 'FORM') {
     return (
       <div className="erp-card">
@@ -183,12 +248,22 @@ export default function TimetableModule() {
 
   return (
     <div className="erp-card">
-      <div className="erp-card-header">
-        <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Calendar size={18} color="#0284c7" />
-          Weekly Class Timetable
-        </h2>
+      <div className="erp-card-header" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div>
+          <h2 className="erp-card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Calendar size={18} color="#0284c7" />
+            Weekly Class Timetable, Substitutions &amp; Faculty Directory
+          </h2>
+          {activeInstitution?.live_location_enabled && (
+            <div style={{ fontSize: 11.5, color: '#059669', marginTop: 3, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <MapPin size={12} /> School-Hours Live Campus Check-In Tracking Active (Enabled by Super Admin)
+            </div>
+          )}
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={triggerPeriodBell}>
+            <Bell size={14} color="#f59e0b" /> Ring Period Bell
+          </button>
           <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleExport}>
             <Download size={14} /> Export Excel
           </button>
@@ -206,6 +281,20 @@ export default function TimetableModule() {
           >
             <List size={14} /> List View
           </button>
+          <button
+            type="button"
+            className={`erp-btn-sm ${layoutMode === 'SUBS' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+            onClick={() => setLayoutMode('SUBS')}
+          >
+            <RefreshCw size={14} /> Substitutions ({tenantSubs.length})
+          </button>
+          <button
+            type="button"
+            className={`erp-btn-sm ${layoutMode === 'TEACHERS' ? 'erp-btn-primary' : 'erp-btn-secondary'}`}
+            onClick={() => setLayoutMode('TEACHERS')}
+          >
+            <Users size={14} /> Faculty Details ({tenantTeachers.length})
+          </button>
         </div>
       </div>
 
@@ -222,11 +311,58 @@ export default function TimetableModule() {
             />
           </div>
         }
-        actionLabel={canEdit ? 'Add Schedule Slot' : ''}
-        onAction={canEdit ? openAdd : null}
+        actionLabel={canEdit ? (layoutMode === 'SUBS' ? 'Assign Substitute' : 'Add Schedule Slot') : ''}
+        onAction={canEdit ? (layoutMode === 'SUBS' ? openAddSub : openAdd) : null}
       />
 
-      {layoutMode === 'GRID' ? (
+      {layoutMode === 'SUBS' ? (
+        <div className="erp-table-responsive">
+          <table className="erp-table">
+            <thead>
+              <tr><th>Date</th><th>Time Slot</th><th>{programLabel}</th><th>Absent Teacher</th><th>Substitute Teacher</th><th>Subject &amp; Reason</th></tr>
+            </thead>
+            <tbody>
+              {tenantSubs.length === 0 ? (
+                <tr><td colSpan={6} className="erp-empty-cell">No teacher substitutions scheduled.</td></tr>
+              ) : (
+                tenantSubs.map((sb) => (
+                  <tr key={sb.id}>
+                    <td><strong>{sb.date}</strong></td>
+                    <td><span className="erp-status-pill pill-blue">{sb.time_slot}</span></td>
+                    <td>{getProgramName(sb.program_id)} ({getDivisionName(sb.division_id)})</td>
+                    <td style={{ color: '#dc2626' }}>{sb.absent_teacher}</td>
+                    <td><strong style={{ color: '#059669' }}>{sb.substitute_teacher}</strong></td>
+                    <td><strong>{sb.subject_name}</strong> <div style={{ fontSize: 11.5, color: '#64748b' }}>{sb.reason}</div></td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : layoutMode === 'TEACHERS' ? (
+        <div className="erp-table-responsive">
+          <table className="erp-table">
+            <thead>
+              <tr><th>Teacher Name</th><th>Designation</th><th>Department</th><th>Weekly Lectures</th><th>Assigned Classes &amp; Lecture Duration</th></tr>
+            </thead>
+            <tbody>
+              {tenantTeachers.map((tch) => {
+                const slots = timetable.filter((t) => t.tenant_id === activeTenantId && t.teacher_name.toLowerCase().includes(tch.name.split(' ')[0].toLowerCase()));
+                const assignedProgs = Array.from(new Set(slots.map((s) => `${getProgramName(s.program_id)} (${getSubjectName(s.subject_id)})`))).join(', ');
+                return (
+                  <tr key={tch.id}>
+                    <td><strong>{tch.name}</strong><div style={{ fontSize: 11.5, color: '#64748b' }}>{tch.email}</div></td>
+                    <td>{tch.designation || 'Faculty'}</td>
+                    <td>{tch.department || 'Academics'}</td>
+                    <td><span className="erp-status-pill pill-purple">{slots.length} periods/wk</span></td>
+                    <td>{assignedProgs || 'All Assigned Sections'} <div style={{ fontSize: 11, color: '#64748b' }}>Avg duration: 50 mins per lecture</div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : layoutMode === 'GRID' ? (
         <div
           style={{
             display: 'grid',

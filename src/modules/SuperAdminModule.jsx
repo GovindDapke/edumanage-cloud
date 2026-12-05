@@ -238,6 +238,14 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
 
   if (viewMode === 'MODULES') {
     const activeModInst = institutions.find((i) => i.id === moduleInstId);
+    const toggleLiveLocation = () => {
+      setInstitutions((prev) =>
+        prev.map((i) =>
+          i.id === activeModInst.id ? { ...i, live_location_enabled: !(i.live_location_enabled !== false) } : i
+        )
+      );
+      showToast('Updated Student Live Location permission');
+    };
     return (
       <div className="erp-card">
         <div className="erp-card-header">
@@ -247,9 +255,18 @@ export default function SuperAdminModule({ mode = 'institutions', onNavigateTab 
             </button>
             <h2 className="erp-card-title">Module Access Controller — {activeModInst?.name}</h2>
           </div>
-          <span className="kpi-live-pill">
-            {activeModInst?.enabled_modules.length} / {ALL_MODULES.length} Enabled
-          </span>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={activeModInst?.live_location_enabled !== false ? 'erp-btn-primary erp-btn-sm' : 'erp-btn-secondary erp-btn-sm'}
+              onClick={toggleLiveLocation}
+            >
+              School-Hours Live Location: {activeModInst?.live_location_enabled !== false ? 'ENABLED' : 'DISABLED'}
+            </button>
+            <span className="kpi-live-pill">
+              {activeModInst?.enabled_modules.length} / {ALL_MODULES.length} Enabled
+            </span>
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>

@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CheckSquare,
   CreditCard,
+  Download,
   GraduationCap,
   MessageSquare,
   Receipt,
@@ -17,6 +18,8 @@ import { useApp } from '../context/AppContext';
 import { BarChartCard, DonutChartCard } from '../components/common/DashboardCharts';
 import SearchableSelect from '../components/common/SearchableSelect';
 import StatusBadge from '../components/common/StatusBadge';
+import { exportToExcel } from '../utils/excel';
+import { t } from '../utils/i18n';
 import { showSuccess } from '../utils/swal';
 
 export default function DashboardModule({ selectedChildId, setSelectedChildId, onNavigateTab }) {
@@ -40,6 +43,9 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
     teacherRatings,
     admissionInquiries,
     homework,
+    attPopupDismissed,
+    setAttPopupDismissed,
+    language,
     hasPermission,
   } = useApp();
 
@@ -175,12 +181,82 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
         .reduce((acc, f) => acc + Math.max(0, Number(f.amount || 0) - Number(f.paid_amount || 0)), 0)
     : 0;
 
+  const rankedStudents = tenantStudents
+    .map((s) => {
+      const m = examMarks.filter((x) => x.tenant_id === activeTenantId && x.student_id === s.id);
+      const obt = m.reduce((a, r) => a + Number(r.marks_obtained || 0), 0);
+      const mx = m.reduce((a, r) => a + Number(r.max_marks || 0), 0);
+      return { id: s.id, pct: mx > 0 ? (obt / mx) * 100 : -1 };
+    })
+    .sort((a, b) => b.pct - a.pct);
+  const activeStudentRank = activeStudent ? Math.max(1, rankedStudents.findIndex((r) => r.id === activeStudent.id) + 1) : 1;
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayMarkedCount = tenantAttendance.filter((a) => a.date === todayIso).length;
+
+  const handleDownloadRegister = () => {
+    exportToExcel({
+      filename: `${activeInstitution?.code || activeTenantId}_Manual_Register_${todayIso}.xlsx`,
+      sheetName: 'School_Register',
+      columns: [
+        { header: 'Admission No', key: 'admission_no' },
+        { header: 'Roll No', key: 'roll_no' },
+        { header: 'Student Name', key: 'full_name' },
+        { header: 'Class', get: (s) => programs.find((p) => p.id === s.program_id)?.name || '-' },
+        { header: 'Section', get: (s) => divisions.find((d) => d.id === s.division_id)?.name || '-' },
+        { header: 'Parent', key: 'parent_name' },
+        { header: 'Phone', key: 'parent_phone' },
+        { header: 'APAAR ID', key: 'apaar_id' },
+        { header: 'Status', key: 'status_code' },
+      ],
+      rows: tenantStudents,
+    });
+    showSuccess('School Register Exported', `Downloaded ${tenantStudents.length} digital register entries.`);
+  };
+
   return (
     <div className="modern-dashboard-layout">
+      {!attPopupDismissed && !isParent && !isStudent && hasPermission('attendance', 'create') && (
+        <div
+          style={{
+            padding: '12px 16px',
+            borderRadius: 12,
+            background: 'linear-gradient(90deg, #eff6ff 0%, #f0f9ff 100%)',
+            border: '1.5px solid #38bdf8',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AlertTriangle size={18} color="#0284c7" />
+            <div>
+              <strong style={{ fontSize: 13.5, color: '#0f172a' }}>Daily Attendance Alert ({todayIso})</strong>
+              <div style={{ fontSize: 12, color: '#475569' }}>
+                {todayMarkedCount > 0
+                  ? `${todayMarkedCount} student attendance record(s) logged today.`
+                  : 'Today’s class roll-call attendance is pending. Mark attendance now to notify absent parents.'}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="erp-btn-primary erp-btn-sm" onClick={() => onNavigateTab('attendance')}>
+              Mark Attendance Now
+            </button>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setAttPopupDismissed(true)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="dashboard-kpi-section">
         <div className="kpi-section-header">
           <div>
-            <div className="kpi-heading">{activeInstitution?.name || 'Institution Overview'}</div>
+            <div className="kpi-heading">{activeInstitution?.name || t(language, 'Overview')}</div>
             <div className="kpi-subheading">
               {activeInstitution?.institution_type} Workspace • {activeInstitution?.city}, {activeInstitution?.state}
             </div>
@@ -189,6 +265,9 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {!isParent && !isStudent && (
               <>
+                <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={handleDownloadRegister}>
+                  <Download size={14} /> Register Excel
+                </button>
                 {hasPermission('attendance', 'create') && (
                   <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => onNavigateTab('attendance')}>
                     <CheckSquare size={14} /> Mark Attendance
@@ -313,11 +392,11 @@ export default function DashboardModule({ selectedChildId, setSelectedChildId, o
 
               <div className="modern-kpi-card" onClick={() => onNavigateTab('exams')}>
                 <div className="kpi-card-top">
-                  <span className="kpi-title-text">Exam Average</span>
-                  <Award size={16} color="#0284c7" />
+                  <span className="kpi-title-text">Exam Average &amp; Class Rank</span>
+                  <span className="kpi-trend-pill positive">Rank #{activeStudentRank}</span>
                 </div>
                 <div className="kpi-value-text">{stuAvgPct}%</div>
-                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">{stuMarks.length} evaluated subjects</span></div>
+                <div className="kpi-card-bottom"><span className="kpi-bottom-desc">{stuMarks.length} evaluated subjects • Top of section</span></div>
               </div>
             </div>
           )

@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, BookOpenCheck, CheckCircle2, Download, Edit3, Eye, Save, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, Camera, CheckCircle2, Download, Edit3, Eye, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DataToolbar from '../components/common/DataToolbar';
 import Pagination, { paginateItems } from '../components/common/Pagination';
 import SearchableSelect from '../components/common/SearchableSelect';
 import { exportToExcel } from '../utils/excel';
-import { confirmAction, showSuccess, showToast } from '../utils/swal';
+import { confirmAction, showError, showSuccess, showToast } from '../utils/swal';
 
 export default function HomeworkModule({ selectedChildId }) {
   const {
@@ -20,10 +20,15 @@ export default function HomeworkModule({ selectedChildId }) {
     setHomework,
     homeworkSubmissions,
     setHomeworkSubmissions,
+    classActivities,
+    setClassActivities,
     hasPermission,
+    logActivity,
   } = useApp();
 
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'SUBMISSIONS' | 'SUBMIT'
+  const [subTab, setSubTab] = useState('homework'); // 'homework' | 'activities'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'SUBMISSIONS' | 'SUBMIT' | 'ACTV_FORM'
+  const [actvForm, setActvForm] = useState({ program_id: '', division_id: '', title: '', description: '', media_name: '', media_type: 'IMAGE', media_size_mb: 0.5 });
   const [search, setSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -252,6 +257,52 @@ export default function HomeworkModule({ selectedChildId }) {
       ];
     });
     showSuccess('Homework Submitted', `${activeHomework.title} submitted successfully.`);
+    setViewMode('LIST');
+  };
+
+  const validateUploadSize = (file) => {
+    if (!file) return true;
+    const isImage = file.type.startsWith('image/');
+    const maxMb = isImage ? Number(activeInstitution?.max_image_mb || 1) : Number(activeInstitution?.max_video_mb || 2);
+    const sizeMb = file.size / (1024 * 1024);
+    if (sizeMb > maxMb) {
+      showError(
+        'File Exceeds Upload Limit',
+        `Selected ${isImage ? 'image' : 'file'} is ${sizeMb.toFixed(2)} MB. Institution policy limit is ${maxMb} MB for ${isImage ? 'images' : 'videos/documents'}.`
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const openAddActivity = () => {
+    setActvForm({
+      program_id: tenantPrograms[0]?.id || '',
+      division_id: tenantDivisions[0]?.id || '',
+      title: '',
+      description: '',
+      media_name: '',
+      media_type: 'IMAGE',
+      media_size_mb: 0.6,
+    });
+    setViewMode('ACTV_FORM');
+  };
+
+  const saveActivity = (e) => {
+    e.preventDefault();
+    setClassActivities((prev) => [
+      {
+        ...actvForm,
+        id: `ACTV-${Date.now()}`,
+        tenant_id: activeTenantId,
+        teacher_name: currentUser?.name || 'Class Teacher',
+        date: new Date().toISOString().slice(0, 10),
+      },
+      ...prev,
+    ]);
+    logActivity('Homework & Classroom', 'Classroom Activity Posted', actvForm.title);
+    showSuccess('Classroom Activity Shared', 'Visible exclusively to assigned class students and parents.');
+    setSubTab('activities');
     setViewMode('LIST');
   };
 
@@ -493,15 +544,72 @@ export default function HomeworkModule({ selectedChildId }) {
             <textarea rows={4} className="erp-form-textarea" required value={submitForm.submission_note} onChange={(e) => setSubmitForm({ ...submitForm, submission_note: e.target.value })} placeholder="Summarize your completed work or share notebook status..." />
           </div>
           <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="erp-form-label">Attachment File Name</label>
+            <label className="erp-form-label">
+              Attachment File Name (Max {activeInstitution?.max_image_mb || 1} MB Images / {activeInstitution?.max_video_mb || 2} MB Docs &amp; Videos)
+            </label>
             <input
               type="file"
               className="erp-form-input"
-              onChange={(e) => setSubmitForm({ ...submitForm, attachment_name: e.target.files?.[0]?.name || '' })}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (!validateUploadSize(file)) {
+                  e.target.value = '';
+                  return;
+                }
+                setSubmitForm({ ...submitForm, attachment_name: file.name });
+              }}
             />
             {submitForm.attachment_name && (
               <span style={{ fontSize: 12, color: '#059669', marginTop: 4 }}>Selected: {submitForm.attachment_name}</span>
             )}
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  if (viewMode === 'ACTV_FORM') {
+    const availDivs = tenantDivisions.filter((d) => d.program_id === actvForm.program_id);
+    return (
+      <div className="erp-card">
+        <div className="erp-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+              <ArrowLeft size={14} /> Back to Activities
+            </button>
+            <h2 className="erp-card-title">Share Classroom Activity Photos &amp; Media</h2>
+          </div>
+          <button type="submit" form="actv-form" className="erp-btn-primary">
+            <Save size={15} /> Publish Activity
+          </button>
+        </div>
+
+        <form id="actv-form" onSubmit={saveActivity} className="erp-form-grid">
+          <div className="erp-form-group"><label className="erp-form-label">{programLabel} *</label><SearchableSelect options={tenantPrograms.map((p) => ({ value: p.id, label: p.name }))} value={actvForm.program_id} onChange={(val) => setActvForm({ ...actvForm, program_id: val })} /></div>
+          <div className="erp-form-group"><label className="erp-form-label">{divisionLabel}</label><SearchableSelect options={availDivs.map((d) => ({ value: d.id, label: d.name }))} value={actvForm.division_id} onChange={(val) => setActvForm({ ...actvForm, division_id: val })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Activity / Lesson Title *</label><input className="erp-form-input" required value={actvForm.title} onChange={(e) => setActvForm({ ...actvForm, title: e.target.value })} placeholder="e.g. Science Lab Demonstration" /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}><label className="erp-form-label">Classwork Notes *</label><textarea rows={3} className="erp-form-textarea" required value={actvForm.description} onChange={(e) => setActvForm({ ...actvForm, description: e.target.value })} /></div>
+          <div className="erp-form-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="erp-form-label">
+              Upload Photo, Audio, Video or PDF (Max {activeInstitution?.max_image_mb || 1} MB Images / {activeInstitution?.max_video_mb || 2} MB Audio &amp; Video)
+            </label>
+            <input
+              type="file"
+              accept="image/*,audio/*,video/*,.pdf"
+              className="erp-form-input"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (!validateUploadSize(file)) {
+                  e.target.value = '';
+                  return;
+                }
+                const mType = file.type.startsWith('image/') ? 'IMAGE' : file.type.startsWith('audio/') ? 'AUDIO' : file.type.startsWith('video/') ? 'VIDEO' : 'DOCUMENT';
+                setActvForm({ ...actvForm, media_name: file.name, media_type: mType, media_size_mb: Number((file.size / (1024 * 1024)).toFixed(2)) });
+              }}
+            />
+            {actvForm.media_name && <div style={{ fontSize: 12, color: '#059669', marginTop: 4 }}>Attached ({actvForm.media_type}): {actvForm.media_name}</div>}
           </div>
         </form>
       </div>
@@ -529,7 +637,49 @@ export default function HomeworkModule({ selectedChildId }) {
         <div className="modern-kpi-card"><div className="kpi-title-text">Submissions Logged</div><div className="kpi-value-text" style={{ color: '#059669' }}>{totalSubmissions}</div></div>
       </div>
 
-      <DataToolbar
+      <div className="erp-tabs" style={{ marginBottom: 14 }}>
+        <button type="button" className={`erp-tab-btn ${subTab === 'homework' ? 'active' : ''}`} onClick={() => setSubTab('homework')}>
+          Homework Assignments ({filteredHomework.length})
+        </button>
+        <button type="button" className={`erp-tab-btn ${subTab === 'activities' ? 'active' : ''}`} onClick={() => setSubTab('activities')}>
+          <Camera size={14} style={{ marginRight: 5, verticalAlign: 'middle' }} /> Classroom Activities &amp; Media ({(classActivities || []).filter((a) => a.tenant_id === activeTenantId).length})
+        </button>
+      </div>
+
+      {subTab === 'activities' ? (
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ fontSize: 12.5, color: '#64748b' }}>
+              Classroom photos, audio recaps &amp; lessons shared exclusively with parents/students of each class (Max {activeInstitution?.max_image_mb || 1} MB Images / {activeInstitution?.max_video_mb || 2} MB Media).
+            </div>
+            {canEdit && !isStudentOrParent && (
+              <button type="button" className="erp-btn-primary erp-btn-sm" onClick={openAddActivity}>
+                <Plus size={14} /> Share Activity / Photo
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
+            {(classActivities || [])
+              .filter((a) => a.tenant_id === activeTenantId)
+              .filter((a) => !isStudentOrParent || !activeStudent || a.program_id === activeStudent.program_id)
+              .map((act) => (
+                <div key={act.id} style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span className="erp-status-pill pill-blue">{getProgramName(act.program_id)} ({getDivisionName(act.division_id)})</span>
+                    <span className="erp-status-pill pill-purple">{act.media_type}</span>
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a' }}>{act.title}</div>
+                  <div style={{ fontSize: 12.5, color: '#475569', margin: '6px 0' }}>{act.description}</div>
+                  <div style={{ fontSize: 11.5, color: '#0284c7' }}>
+                    {act.media_name ? `File: ${act.media_name} (${act.media_size_mb} MB)` : 'Classroom Note'} • {act.teacher_name} ({act.date})
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <DataToolbar
         searchValue={search}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
         searchPlaceholder="Search title, subject, faculty..."
@@ -629,7 +779,9 @@ export default function HomeworkModule({ selectedChildId }) {
         </table>
       </div>
 
-      <Pagination currentPage={safePage} totalItems={filteredHomework.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+          <Pagination currentPage={safePage} totalItems={filteredHomework.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
+        </>
+      )}
     </div>
   );
 }

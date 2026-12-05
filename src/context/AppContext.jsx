@@ -24,15 +24,19 @@ import {
   INITIAL_APPOINTMENTS,
   INITIAL_BUS_ALLOCATIONS,
   INITIAL_BUS_ROUTES,
+  INITIAL_CALL_LOGS,
   INITIAL_CHAT_GROUPS,
   INITIAL_CHAT_MESSAGES,
+  INITIAL_CLASS_ACTIVITIES,
   INITIAL_COMPLAINTS,
   INITIAL_COURIER_LOGS,
   INITIAL_DISCIPLINE,
+  INITIAL_EXAM_DUTIES,
   INITIAL_EXAM_SCHEDULES,
   INITIAL_EXPENSES,
   INITIAL_EXTRA_CLASSES,
   INITIAL_FEE_STRUCTURES,
+  INITIAL_HISTORICAL_MARKS,
   INITIAL_HOMEWORK,
   INITIAL_HOMEWORK_SUBMISSIONS,
   INITIAL_LAB_BOOKINGS,
@@ -41,18 +45,21 @@ import {
   INITIAL_LAB_MAINTENANCE,
   INITIAL_LIBRARY_BOOKS,
   INITIAL_LIBRARY_ISSUES,
+  INITIAL_MALPRACTICE_LOGS,
   INITIAL_PAYROLL,
   INITIAL_PICKUP_REQUESTS,
+  INITIAL_QUESTION_PAPERS,
   INITIAL_RECYCLE_BIN,
   INITIAL_SPORTS_CLUBS,
   INITIAL_SPORTS_PARTICIPATIONS,
   INITIAL_STAFF_ATTENDANCE,
+  INITIAL_SUBSTITUTIONS,
   INITIAL_SYLLABUS_BOOKS,
   INITIAL_TEACHER_RATINGS,
   INITIAL_VISITORS,
 } from '../data/extraSeedData';
 
-const STORAGE_PREFIX = 'edumanage_v6_';
+const STORAGE_PREFIX = 'edumanage_v7_';
 
 function usePersistedState(key, initialValue) {
   const [state, setState] = useState(() => {
@@ -126,10 +133,31 @@ export function AppProvider({ children }) {
   const [syllabusBooks, setSyllabusBooks] = usePersistedState('syllabusBooks', INITIAL_SYLLABUS_BOOKS);
   const [activityLogs, setActivityLogs] = usePersistedState('activityLogs', INITIAL_ACTIVITY_LOGS);
   const [recycleBin, setRecycleBin] = usePersistedState('recycleBin', INITIAL_RECYCLE_BIN);
+  const [substitutions, setSubstitutions] = usePersistedState('substitutions', INITIAL_SUBSTITUTIONS);
+  const [questionPapers, setQuestionPapers] = usePersistedState('questionPapers', INITIAL_QUESTION_PAPERS);
+  const [examDuties, setExamDuties] = usePersistedState('examDuties', INITIAL_EXAM_DUTIES);
+  const [malpracticeLogs, setMalpracticeLogs] = usePersistedState('malpracticeLogs', INITIAL_MALPRACTICE_LOGS);
+  const [callLogs, setCallLogs] = usePersistedState('callLogs', INITIAL_CALL_LOGS);
+  const [classActivities, setClassActivities] = usePersistedState('classActivities', INITIAL_CLASS_ACTIVITIES);
+  const [historicalMarks, setHistoricalMarks] = usePersistedState('historicalMarks', INITIAL_HISTORICAL_MARKS);
   const [language, setLanguage] = usePersistedState('language', 'en');
 
   const [currentUser, setCurrentUser] = usePersistedState('currentUser', null);
   const [superAdminSelectedTenantId, setSuperAdminSelectedTenantId] = useState('TENANT_ABC');
+  const [attPopupDismissed, setAttPopupDismissed] = useState(false);
+
+  // Auto-purge Recycle Bin items older than 15 days
+  useEffect(() => {
+    const nowMs = Date.now();
+    const maxAgeMs = 15 * 24 * 60 * 60 * 1000;
+    setRecycleBin((prev) => {
+      const next = prev.filter((item) => {
+        const dt = item.deleted_at ? Date.parse(item.deleted_at) : nowMs;
+        return Number.isNaN(dt) || nowMs - dt <= maxAgeMs;
+      });
+      return next.length === prev.length ? prev : next;
+    });
+  }, []);
 
   const activeTenantId = useMemo(() => {
     if (!currentUser) return '';
@@ -142,11 +170,17 @@ export function AppProvider({ children }) {
     [institutions, activeTenantId]
   );
 
+  const isTenantAdminDeactivated = (tenantId) => {
+    const admins = users.filter((u) => u.tenant_id === tenantId && u.role === 'INSTITUTION_ADMIN');
+    return admins.length > 0 && admins.every((a) => !a.is_active || a.status_code === 'INACTIVE');
+  };
+
   const isTenantBlocked = useMemo(() => {
     if (!currentUser || currentUser.role === 'SUPER_ADMIN') return false;
     const inst = institutions.find((i) => i.id === currentUser.tenant_id);
-    return !inst || !inst.is_active || inst.status_code === 'SUSPENDED';
-  }, [currentUser, institutions]);
+    if (!inst || !inst.is_active || inst.status_code === 'SUSPENDED') return true;
+    return isTenantAdminDeactivated(currentUser.tenant_id);
+  }, [currentUser, institutions, users]);
 
   const getModuleStatuses = (tenantId, moduleKey, activeOnly = true) => {
     const mergedMap = new Map();
@@ -190,6 +224,12 @@ export function AppProvider({ children }) {
         return {
           ok: false,
           message: `Access Blocked: "${inst?.name || 'This institution'}" has been blocked by the Super Admin.`,
+        };
+      }
+      if (isTenantAdminDeactivated(found.tenant_id)) {
+        return {
+          ok: false,
+          message: `Access Suspended: The Institution Admin for "${inst?.name || 'this school'}" has been deactivated by Super Admin.`,
         };
       }
     }
@@ -314,6 +354,13 @@ export function AppProvider({ children }) {
     setSyllabusBooks(INITIAL_SYLLABUS_BOOKS);
     setActivityLogs(INITIAL_ACTIVITY_LOGS);
     setRecycleBin(INITIAL_RECYCLE_BIN);
+    setSubstitutions(INITIAL_SUBSTITUTIONS);
+    setQuestionPapers(INITIAL_QUESTION_PAPERS);
+    setExamDuties(INITIAL_EXAM_DUTIES);
+    setMalpracticeLogs(INITIAL_MALPRACTICE_LOGS);
+    setCallLogs(INITIAL_CALL_LOGS);
+    setClassActivities(INITIAL_CLASS_ACTIVITIES);
+    setHistoricalMarks(INITIAL_HISTORICAL_MARKS);
     setCurrentUser(null);
   };
 
@@ -445,6 +492,14 @@ export function AppProvider({ children }) {
         syllabusBooks, setSyllabusBooks,
         activityLogs, setActivityLogs,
         recycleBin, setRecycleBin,
+        substitutions, setSubstitutions,
+        questionPapers, setQuestionPapers,
+        examDuties, setExamDuties,
+        malpracticeLogs, setMalpracticeLogs,
+        callLogs, setCallLogs,
+        classActivities, setClassActivities,
+        historicalMarks, setHistoricalMarks,
+        attPopupDismissed, setAttPopupDismissed,
         language, setLanguage,
         logActivity,
         moveToRecycleBin,

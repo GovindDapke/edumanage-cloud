@@ -46,6 +46,8 @@ export default function StudentsModule() {
     fees,
     attendance,
     examMarks,
+    historicalMarks,
+    setHistoricalMarks,
     getStatusOptions,
     hasPermission,
     logActivity,
@@ -57,8 +59,9 @@ export default function StudentsModule() {
   const canDelete = hasPermission('students', 'delete');
   const fileInputRef = useRef(null);
 
-  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE'
+  const [viewMode, setViewMode] = useState('LIST'); // 'LIST' | 'FORM' | 'VIEW' | 'BONAFIDE' | 'IMPORT' | 'PROMOTE' | 'BATCH_ID_CARDS'
   const [idCardTemplate, setIdCardTemplate] = useState('CLASSIC_BLUE');
+  const [selectedIds, setSelectedIds] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [viewStudent, setViewStudent] = useState(null);
   const [studentExamTypeFilter, setStudentExamTypeFilter] = useState('');
@@ -423,6 +426,22 @@ export default function StudentsModule() {
           </div>
           <button type="submit" form="promote-form" className="erp-btn-primary">
             <TrendingUp size={15} /> Promote ({selectedPromoteIds.length}) Students
+          </button>
+          <button
+            type="button"
+            className="erp-btn-secondary"
+            onClick={() => {
+              const passingIds = sourceStudents
+                .filter((stu) => {
+                  const sMarks = examMarks.filter((m) => m.student_id === stu.id);
+                  return sMarks.length === 0 || !sMarks.some((m) => m.status_code === 'FAIL');
+                })
+                .map((s) => s.id);
+              setSelectedPromoteIds(passingIds);
+              showToast(`Selected ${passingIds.length} passed student(s) ready for auto-promotion`, 'success');
+            }}
+          >
+            Auto-Select All Passed Students
           </button>
         </div>
 
@@ -937,6 +956,80 @@ export default function StudentsModule() {
               </div>
             </div>
           )}
+
+          {(() => {
+            const stuHistory = (historicalMarks || []).filter((h) => h.tenant_id === activeTenantId && h.student_id === viewStudent.id);
+            if (stuHistory.length === 0) return null;
+            return (
+              <div style={{ marginTop: 18 }}>
+                <strong style={{ fontSize: 14, color: '#0f172a', display: 'block', marginBottom: 8 }}>
+                  Previous Class Final Mark Sheets ({stuHistory.length})
+                </strong>
+                <div className="erp-table-responsive">
+                  <table className="erp-table">
+                    <thead><tr><th>Academic Year</th><th>Previous Class</th><th>Exam</th><th>Total</th><th>% / Grade</th><th>Rank</th><th>Result</th></tr></thead>
+                    <tbody>
+                      {stuHistory.map((h) => (
+                        <tr key={h.id}>
+                          <td><strong>{h.academic_year}</strong></td>
+                          <td>{h.prev_class}</td>
+                          <td>{h.exam_name}</td>
+                          <td>{h.total_obtained} / {h.total_max}</td>
+                          <td>{h.percentage}% ({h.grade})</td>
+                          <td><span className="erp-status-pill pill-purple">Rank #{h.rank}</span></td>
+                          <td><span className="erp-status-pill pill-green">{h.result}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      </div>
+    );
+  }
+
+  if (viewMode === 'BATCH_ID_CARDS') {
+    const chosenStudents = tenantStudents.filter((s) => selectedIds.includes(s.id));
+    const listToPrint = chosenStudents.length > 0 ? chosenStudents : filteredStudents;
+    return (
+      <div>
+        <div className="erp-card no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <button type="button" className="erp-btn-secondary erp-btn-sm" onClick={() => setViewMode('LIST')}>
+            <ArrowLeft size={14} /> Back to Directory
+          </button>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>{listToPrint.length} ID Card(s) Ready</span>
+            <button type="button" className="erp-btn-primary" onClick={() => window.print()}>
+              <Printer size={15} /> Print All ({listToPrint.length}) ID Cards
+            </button>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+          {listToPrint.map((stu) => (
+            <div key={stu.id} className="receipt-sheet" style={{ margin: 0, borderTop: '5px solid #0284c7', padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, marginBottom: 10 }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a' }}>{activeInstitution?.name}</div>
+                  <div style={{ fontSize: 11, color: '#64748b' }}>STUDENT IDENTITY CARD</div>
+                </div>
+                <code style={{ fontWeight: 700, fontSize: 11.5, color: '#0284c7' }}>{stu.admission_no}</code>
+              </div>
+              <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+                <div><strong>Name:</strong> {stu.full_name}</div>
+                <div><strong>{programLabel} / {divisionLabel}:</strong> {getProgramName(stu.program_id)} ({getDivisionName(stu.division_id)})</div>
+                <div><strong>Roll No:</strong> {stu.roll_no} • <strong>DOB:</strong> {stu.dob}</div>
+                <div><strong>Parent:</strong> {stu.parent_name} ({stu.parent_phone})</div>
+                {(stu.apaar_id || stu.scholar_id) && (
+                  <div style={{ fontSize: 11, color: '#475569' }}>
+                    {stu.apaar_id ? `APAAR: ${stu.apaar_id} ` : ''}{stu.scholar_id ? `• Scholar: ${stu.scholar_id}` : ''}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -982,6 +1075,21 @@ export default function StudentsModule() {
           <div className="erp-form-group"><label className="erp-form-label">Samagra ID</label><input className="erp-form-input" placeholder="e.g. SMG-442190" value={form.samagra_id || ''} onChange={(e) => setForm({ ...form, samagra_id: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">Scholar Number</label><input className="erp-form-input" placeholder="e.g. SCH-1042" value={form.scholar_id || ''} onChange={(e) => setForm({ ...form, scholar_id: e.target.value })} /></div>
           <div className="erp-form-group"><label className="erp-form-label">SSMID</label><input className="erp-form-input" placeholder="e.g. SSM-77102" value={form.ssmid || ''} onChange={(e) => setForm({ ...form, ssmid: e.target.value })} /></div>
+          {(activeInstitution?.custom_student_fields || []).map((cf) => (
+            <div key={cf.key} className="erp-form-group">
+              <label className="erp-form-label">{cf.label} (Custom)</label>
+              <input
+                className="erp-form-input"
+                value={form.custom_fields?.[cf.key] || ''}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    custom_fields: { ...(prev.custom_fields || {}), [cf.key]: e.target.value },
+                  }))
+                }
+              />
+            </div>
+          ))}
           <div className="erp-form-group">
             <label className="erp-form-label">Admission Status (Master)</label>
             <SearchableSelect options={admissionStatuses} value={form.admission_status || ''} onChange={(val) => setForm({ ...form, admission_status: val })} />
@@ -1038,6 +1146,9 @@ export default function StudentsModule() {
           Student Admissions &amp; Directory
         </h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="erp-btn-secondary" onClick={() => setViewMode('BATCH_ID_CARDS')}>
+            <Printer size={15} /> Batch Print ID Cards {selectedIds.length > 0 ? `(${selectedIds.length})` : ''}
+          </button>
           <button type="button" className="erp-btn-secondary" onClick={handleExportExcel}>
             <Download size={15} /> Export Excel
           </button>
@@ -1101,6 +1212,15 @@ export default function StudentsModule() {
         <table className="erp-table">
           <thead>
             <tr>
+              <th style={{ width: 36 }}>
+                <input
+                  type="checkbox"
+                  checked={paginatedRows.length > 0 && paginatedRows.every((s) => selectedIds.includes(s.id))}
+                  onChange={(e) =>
+                    setSelectedIds(e.target.checked ? paginatedRows.map((s) => s.id) : [])
+                  }
+                />
+              </th>
               <th>Admission No</th>
               <th>Roll No</th>
               <th>Student Name</th>
@@ -1115,10 +1235,21 @@ export default function StudentsModule() {
           </thead>
           <tbody>
             {paginatedRows.length === 0 ? (
-              <tr><td colSpan={10} className="erp-empty-cell">No students match your filters.</td></tr>
+              <tr><td colSpan={11} className="erp-empty-cell">No students match your filters.</td></tr>
             ) : (
-              paginatedRows.map((stu) => (
+              paginatedRows.map((stu) => {
+                const isChecked = selectedIds.includes(stu.id);
+                return (
                 <tr key={stu.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() =>
+                        setSelectedIds((prev) => (isChecked ? prev.filter((id) => id !== stu.id) : [...prev, stu.id]))
+                      }
+                    />
+                  </td>
                   <td><code style={{ fontWeight: 700, color: '#0284c7' }}>{stu.admission_no}</code></td>
                   <td>{stu.roll_no}</td>
                   <td><strong>{stu.full_name}</strong></td>
@@ -1150,7 +1281,8 @@ export default function StudentsModule() {
                     </div>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>

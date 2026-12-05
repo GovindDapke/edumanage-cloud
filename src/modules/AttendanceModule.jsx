@@ -149,6 +149,12 @@ export default function AttendanceModule({ selectedChildId }) {
 
   const handleSaveRollCall = (e) => {
     e.preventDefault();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const isAdminOrPrincipal = ['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PRINCIPAL'].includes(currentUser?.role);
+    if (!isAdminOrPrincipal && rcDate !== todayStr) {
+      showError('Past Date Locked', 'Class Teachers can only mark or edit attendance for today. Past-date modifications require Principal or Admin approval.');
+      return;
+    }
     if (rollCallStudents.length === 0) {
       showError('No Students', 'No students found in the selected class/section.');
       return;
@@ -349,12 +355,17 @@ export default function AttendanceModule({ selectedChildId }) {
                 type="date"
                 className="erp-form-input"
                 required
+                min={!['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PRINCIPAL'].includes(currentUser?.role) ? new Date().toISOString().slice(0, 10) : undefined}
+                max={!['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PRINCIPAL'].includes(currentUser?.role) ? new Date().toISOString().slice(0, 10) : undefined}
                 value={rcDate}
                 onChange={(e) => {
                   setRcDate(e.target.value);
                   initRollCallSheet(e.target.value, rcProgramId, rcDivisionId);
                 }}
               />
+              {!['SUPER_ADMIN', 'INSTITUTION_ADMIN', 'PRINCIPAL'].includes(currentUser?.role) && (
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 3 }}>Same-day lock active for Class Teachers. Past dates locked to Principal/Admin.</div>
+              )}
             </div>
             <div className="erp-form-group">
               <label className="erp-form-label">{programLabel}</label>
