@@ -58,7 +58,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [hoveredCat, setHoveredCat] = useState(null);
-  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [openGroupId, setOpenGroupId] = useState(null);
   const [popoverPos, setPopoverPos] = useState({ top: 64, notchY: 16 });
   const [activeHeaderDropdown, setActiveHeaderDropdown] = useState(null); // 'tenant' | 'notif' | 'profile' | 'search' | null
   const [quickQuery, setQuickQuery] = useState('');
@@ -214,14 +214,14 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
     (c) => c.id === activeTab || c.items.some((sub) => sub.id === activeTab)
   );
 
-  // Keep the active navigation group expanded when navigating via search or shortcuts
+  // Sync the active accordion submenu when navigating directly to a module item
   useEffect(() => {
-    if (activeCategoryObj?.id) {
-      setCollapsedGroups((prev) =>
-        prev[activeCategoryObj.id] ? { ...prev, [activeCategoryObj.id]: false } : prev
-      );
+    if (activeCategoryObj?.items?.length > 0) {
+      setOpenGroupId(activeCategoryObj.id);
+    } else {
+      setOpenGroupId(null);
     }
-  }, [activeCategoryObj?.id]);
+  }, [activeCategoryObj?.id, activeCategoryObj?.items?.length]);
 
   const activeLabel =
     activeTab === 'profile'
@@ -312,13 +312,14 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
 
   const handleCatClick = (cat, e) => {
     if (cat.items.length === 0) {
+      setOpenGroupId(null);
       setActiveTab(cat.id);
       setHoveredCat(null);
       setIsMobileOpen(false);
       return;
     }
     if (!isCollapsed) {
-      setCollapsedGroups((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }));
+      setOpenGroupId((prev) => (prev === cat.id ? null : cat.id));
     } else {
       // Navigate to first item on click or keep flyout open
       if (hoveredCat?.id === cat.id) {
@@ -393,7 +394,7 @@ export default function AppLayout({ activeTab, setActiveTab, children }) {
             {categories.map((cat) => {
               const Icon = cat.icon;
               const isActive = activeCategoryObj?.id === cat.id;
-              const isAccOpen = !isCollapsed && !collapsedGroups[cat.id];
+              const isAccOpen = !isCollapsed && openGroupId === cat.id;
 
               return (
                 <div
